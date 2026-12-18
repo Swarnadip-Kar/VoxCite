@@ -164,6 +164,13 @@ This file tracks where current official provider documentation differs from (or 
 2. **Admin login route (§12 vs §13):** §13 specifies signed HTTP-only cookie admin login, but §12 omits `/api/admin/login` and `/api/admin/logout` (address in M6).
 3. **Document applicability & source verification (§8, §17):** Official PDF links, batch applicability, and 6-month internship rules require human confirmation before M2 ingestion.
 
+- **Banner to friendly footer + header polish (18 Dec 2026):**
+  The amber top warning banner on the voice room was removed at user request; credit + GitHub + a friendly
+  "verify dates/rules with the academic office; avoid sharing personal details" reminder now live in a quiet
+  footer. Headers (voice room + admin) became sticky glass (`bg-white/70 backdrop-blur`) with gradient icon
+  chips and fading indigo hairlines; voice page gained ambient indigo/blush radial glows; homepage headline
+  "cited" gets an indigo gradient and doc rows a hover wash. Screenshot-verified.
+
 ---
 
 ## 2. Project Naming & Structure
