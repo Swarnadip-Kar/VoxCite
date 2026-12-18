@@ -474,9 +474,8 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
             </a>
           </p>
           <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
-            Friendly reminder: verify important dates and rules with the academic
-            office. Speech &amp; text go to third-party AI services (Deepgram, Groq,
-            LiveKit, Gemini) — please avoid sharing personal details.
+            Answers are grounded in official academic documents — the agent searches
+            and cites sources wherever possible.
           </p>
         </div>
       </footer>
