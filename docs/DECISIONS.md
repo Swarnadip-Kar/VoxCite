@@ -29,6 +29,19 @@ This file tracks where current official provider documentation differs from (or 
   Design Doc §3 names "Deepgram Aura-2, streaming, English" without a voice ID. Deepgram's API requires the full `[modelname]-[voicename]-[language]` format, e.g. `aura-2-thalia-en` (configurable via `TTS_MODEL`).
 - **Nova-3 multilingual code-switching:**
   Confirmed: `model="nova-3"` with `language="multi"` supports code-switching across 10 languages including Hindi and English (Hinglish).
+- **Indian-English STT tuning (measured 18 Dec 2026, branch `fix/indian-english-stt`):**
+  Deepgram API A/B test with macOS en-IN TTS audio (Rishi voice, 6 phrases × 5 configs, pre-recorded API):
+  `multi` without keyterms → "IIT Bhilari", "ad drop"; `multi` + keyterms fixed both and kept Hindi code-mix intact;
+  pinned `en-IN` + keyterms was marginally better English but mangled a Hindi phrase. Decision: keep `language="multi"`,
+  pass `language_hint=["en-IN","hi"]` (Nova-3 `multi` only — Deepgram rejects hints otherwise; env `STT_LANGUAGE_HINTS`,
+  DB `model_config.stt_language_hints` overrides), domain `keyterm` biasing (incl. proven multi-word "add drop";
+  "MOOC" tested fine without one), `smart_format=True`, `filler_words=False`. Accepted residual risk: phrase-level
+  garbles still occur on noisy/fast speech — mitigated downstream (prompt + no-match message ask the user to repeat
+  once instead of guessing) rather than with a custom correction dictionary. Alternative not taken: Sarvam STT plugin
+  (LiveKit-supported, Indic-specialist) — revisit only if Hinglish/Hindi-dominant usage disappoints with hints on.
+  Deploy note: `db/migrations/003_stt_robustness.sql` updates the seeded prompt/`model_config` on existing DBs
+  (seed.sql is insert-on-conflict-do-nothing); after applying, the Redis `vox:agent_cfg:<slug>` cache (TTL 300s,
+  also DELeted by admin routes) must expire or be deleted for sessions to pick up the new prompt.
 - **$200 free credit:**
   Confirmed: Deepgram provides $200 in Pay-As-You-Go credits with no card required and no expiration.
 
