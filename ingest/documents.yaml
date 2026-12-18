@@ -30,3 +30,9 @@ documents:
     applies_to: all
     academic_year: current
     type: webpage
+
+  - title: New Schedule of Programs
+    url: https://iitbhilai.ac.in/index.php?pid=new_schedule_programs
+    applies_to: all
+    academic_year: current
+    type: webpage

@@ -3,30 +3,30 @@ import { ArrowLeft, Cpu, Database, Layers, ShieldCheck } from "lucide-react";
 
 export default function AboutPage() {
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 px-4 py-10">
+    <main className="min-h-screen bg-[#FBFBFD] text-slate-900 px-4 py-10">
       <div className="max-w-4xl mx-auto space-y-8">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-white">VoxCite Architecture &amp; Limits</h1>
-            <p className="text-xs text-slate-400 mt-1">
+            <h1 className="text-2xl font-bold text-[#1E2033]">VoxCite Architecture &amp; Limits</h1>
+            <p className="text-xs text-slate-500 mt-1">
               Browser-native voice AI platform with grounded academic citations
             </p>
           </div>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 border border-slate-700 px-4 py-2 text-xs text-slate-200 hover:border-slate-500"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white border border-slate-300 px-4 py-2 text-xs text-slate-800 hover:border-slate-500"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Home
           </Link>
         </div>
 
-        <section className="rounded-2xl bg-slate-900 border border-slate-800 p-6 space-y-3">
-          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-            <Layers className="w-4 h-4 text-indigo-400" />
+        <section className="rounded-2xl bg-white border border-slate-200 p-6 space-y-3">
+          <h2 className="text-sm font-semibold text-[#1E2033] flex items-center gap-2">
+            <Layers className="w-4 h-4 text-indigo-600" />
             System Topology
           </h2>
-          <pre className="overflow-x-auto rounded-xl bg-slate-950 border border-slate-800 p-4 text-xs text-slate-300 leading-relaxed font-mono">{`Browser (Student / Mobile WebRTC + SSE)
+          <pre className="overflow-x-auto rounded-xl bg-[#FBFBFD] border border-slate-200 p-4 text-xs text-slate-600 leading-relaxed font-mono">{`Browser (Student / Mobile WebRTC + SSE)
   |-- HTTPS --> Next.js on Vercel (/api/session, /api/chat, /api/help, /admin)
   |-- WebRTC -> LiveKit Cloud SFU (ap-south)
                   |
@@ -41,12 +41,12 @@ export default function AboutPage() {
         </section>
 
         <section className="grid gap-4 sm:grid-cols-2">
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-2.5">
-            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-indigo-400" />
+          <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-2.5">
+            <h2 className="text-sm font-semibold text-[#1E2033] flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-indigo-600" />
               Free-Tier Allowances &amp; Guardrails
             </h2>
-            <ul className="text-xs text-slate-300 space-y-1.5 list-disc pl-4">
+            <ul className="text-xs text-slate-600 space-y-1.5 list-disc pl-4">
               <li>LiveKit Build: 1,000 agent min/mo, 5 concurrent sessions (capped at 4).</li>
               <li>Session limits: 60s idle timeout, 5 min max duration, 10–20s cold start wake notice.</li>
               <li>Upstash Redis: atomic Lua slot reservation + rate limiting (500k commands/mo).</li>
@@ -55,12 +55,12 @@ export default function AboutPage() {
             </ul>
           </div>
 
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-2.5">
-            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-              <Database className="w-4 h-4 text-indigo-400" />
+          <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-2.5">
+            <h2 className="text-sm font-semibold text-[#1E2033] flex items-center gap-2">
+              <Database className="w-4 h-4 text-indigo-600" />
               Grounding &amp; Durability
             </h2>
-            <ul className="text-xs text-slate-300 space-y-1.5 list-disc pl-4">
+            <ul className="text-xs text-slate-600 space-y-1.5 list-disc pl-4">
               <li>Hybrid retrieval: top-20 pgvector cosine (768-dim Gemini Embedding 2) + top-20 Postgres FTS merged via RRF.</li>
               <li>Code-only citations: LLM emits <code>[S1]..[S3]</code>; server attaches verified URLs and page numbers.</li>
               <li>DB outage resilience: transcripts queue in Redis Streams (<code>XAUTOCLAIM</code> + <code>on conflict do nothing</code>) and never block speech.</li>
@@ -69,12 +69,12 @@ export default function AboutPage() {
           </div>
         </section>
 
-        <section className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-2">
-          <h2 className="text-sm font-semibold text-white flex items-center gap-2">
+        <section className="rounded-2xl bg-white border border-slate-200 p-5 space-y-2">
+          <h2 className="text-sm font-semibold text-[#1E2033] flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-400" />
             Trade-offs &amp; Scaling Notes
           </h2>
-          <p className="text-xs text-slate-300 leading-relaxed">
+          <p className="text-xs text-slate-600 leading-relaxed">
             LiveKit&apos;s free Build tier allows one hosted agent and no separate always-on worker, so
             the Redis Streams DB consumer runs as a background task inside the agent worker process
             rather than a standalone service. See <code>docs/results.md</code> and{" "}

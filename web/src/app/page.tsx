@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ExternalLink, Info, Mic, Settings, ShieldCheck } from "lucide-react";
+import { ArrowRight, ExternalLink, ShieldCheck, Sparkle } from "lucide-react";
 
 // Same official sources the assistant retrieves from (ingest/documents.yaml).
 const OFFICIAL_DOCS = [
@@ -20,76 +20,123 @@ const OFFICIAL_DOCS = [
     title: "CCPS Placement & Internship",
     url: "https://www.iitbhilai.ac.in/index.php?pid=placement",
   },
+  {
+    title: "New Schedule of Programs",
+    url: "https://iitbhilai.ac.in/index.php?pid=new_schedule_programs",
+  },
 ];
+
+const LANGUAGES = ["English", "हिंदी", "বাংলা", "தமிழ்", "తెలుగు", "मराठी"];
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center px-4 py-12">
-      <div className="max-w-lg w-full rounded-3xl bg-slate-900/80 border border-slate-800 p-7 sm:p-9 space-y-6 shadow-2xl">
-        <div className="inline-flex items-center gap-2 rounded-full bg-indigo-500/10 border border-indigo-400/25 px-3 py-1 text-xs font-medium text-indigo-300">
-          <Mic className="w-3.5 h-3.5" />
-          VoxCite · Grounded Academic Voice AI
-        </div>
+    <main className="relative min-h-screen overflow-hidden bg-[#FBFBFD] text-[#1E2033] flex flex-col items-center px-4 py-16 sm:py-24">
+      {/* Sarvam-style soft indigo gradient atmosphere */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-[-20%] h-[480px] w-[720px] max-w-none -translate-x-1/2 rounded-full opacity-40 blur-[100px]"
+        style={{
+          background:
+            "radial-gradient(ellipse, #A5BBFC 0%, #D5E2FF 40%, transparent 70%)",
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-white to-transparent"
+      />
 
-        <div className="space-y-2">
-          <h1 className="text-3xl font-bold tracking-tight text-white">
-            VoxCite
-          </h1>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            Real-time browser voice and text academic assistant built on WebRTC
-            (LiveKit), Deepgram Nova-3 / Aura-2, Groq, and pgvector hybrid search
-            with verified official citations.
+      <div className="relative z-10 flex w-full max-w-3xl flex-col items-center text-center">
+        <Sparkle className="h-5 w-5 text-sr-indigo-700" aria-hidden="true" />
+
+        <div className="mt-5 flex w-fit flex-col items-center gap-2.5">
+          <div
+            aria-hidden="true"
+            className="h-px w-full"
+            style={{
+              background: "radial-gradient(circle, #6a88e2 0%, transparent 100%)",
+            }}
+          />
+          <p className="px-6 text-sm font-medium tracking-wide text-sr-indigo-900 sm:text-base">
+            IIT Bhilai · Grounded Academic Voice AI
           </p>
+          <div
+            aria-hidden="true"
+            className="h-px w-full"
+            style={{
+              background: "radial-gradient(circle, #6a88e2 0%, transparent 100%)",
+            }}
+          />
         </div>
 
-        <Link
-          href="/a/academic"
-          className="inline-flex items-center justify-center gap-2 w-full rounded-full bg-indigo-600 hover:bg-indigo-500 transition px-6 py-3.5 text-sm font-semibold text-white shadow-lg shadow-indigo-950/60"
-        >
-          Open Academic Assistant (/a/academic)
-          <ArrowRight className="w-4 h-4" />
-        </Link>
+        <h1 className="mt-8 max-w-3xl font-display text-[44px] leading-[1.05] tracking-tight text-[#1E2033] md:text-[64px]">
+          Ask IIT Bhilai anything.
+          <br />
+          Hear the cited answer.
+        </h1>
 
-        <div className="grid grid-cols-2 gap-3">
+        <p className="mt-5 w-full max-w-xl text-base leading-relaxed text-slate-600 md:text-lg">
+          A real-time voice and text assistant over official institute documents —
+          every factual answer cites its source. Speak to it in the language
+          you are comfortable with.
+        </p>
+
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+          {LANGUAGES.map((language) => (
+            <span
+              key={language}
+              className="rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600 shadow-sm"
+            >
+              {language}
+            </span>
+          ))}
+        </div>
+
+        <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
           <Link
-            href="/admin"
-            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2.5 text-xs font-medium text-slate-200 transition"
+            href="/a/academic"
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[linear-gradient(to_bottom,#3A3F5C,#1E2033)] px-7 py-3 text-base font-medium text-white shadow-lg shadow-indigo-900/20 transition active:scale-[0.97]"
           >
-            <Settings className="w-3.5 h-3.5" />
-            Operator Console
+            Open Academic Assistant
+            <ArrowRight className="h-4 w-4" />
           </Link>
           <Link
             href="/about"
-            className="inline-flex items-center justify-center gap-1.5 rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 px-4 py-2.5 text-xs font-medium text-slate-200 transition"
+            className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[linear-gradient(to_bottom,#FFFFFF,#F0F1F5)] px-7 py-3 text-base font-medium text-[#1E2033] shadow-[inset_0_0_0_1px_rgba(30,32,51,0.14)] transition active:scale-[0.97]"
           >
-            <Info className="w-3.5 h-3.5" />
             Architecture &amp; Limits
           </Link>
         </div>
 
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+        <Link
+          href="/admin"
+          className="mt-5 text-sm font-medium text-slate-500 underline-offset-4 transition hover:text-[#1E2033] hover:underline"
+        >
+          Operator Console
+        </Link>
+
+        <section className="mt-16 w-full max-w-xl text-left">
+          <p className="text-center text-xs font-semibold uppercase tracking-[2px] text-slate-400">
             Official documents
           </p>
-          <ul className="mt-2 space-y-1.5">
+          <ul className="mt-5 divide-y divide-slate-200/80 rounded-3xl border border-slate-200 bg-white shadow-sm">
             {OFFICIAL_DOCS.map((doc) => (
               <li key={doc.url}>
                 <a
                   href={doc.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-sm text-indigo-300 hover:text-indigo-200 hover:underline"
+                  className="group flex items-center justify-between px-5 py-3.5 text-sm font-medium text-slate-700 transition hover:text-sr-indigo-700"
                 >
-                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                   {doc.title}
+                  <ExternalLink className="h-4 w-4 shrink-0 text-slate-300 transition group-hover:text-sr-indigo-600" />
                 </a>
               </li>
             ))}
           </ul>
-        </div>
+        </section>
 
-        <div className="flex items-start gap-2.5 rounded-xl bg-slate-950/70 border border-slate-800 p-3.5 text-xs text-slate-400">
-          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+        <div className="mt-10 flex max-w-xl items-start gap-2.5 text-left text-xs leading-relaxed text-slate-500">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sr-indigo-600" />
           <span>
             Unofficial student project. Every factual answer cites official
             documents; verify critical rules and dates with the academic office.

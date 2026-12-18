@@ -14,20 +14,20 @@ export function SourceCards({ sources }: { sources: SourceItem[] }) {
           href={src.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="group rounded-xl border border-slate-700/80 bg-slate-900/90 hover:border-indigo-500/60 hover:bg-slate-900 p-3 text-left transition flex flex-col gap-1.5"
+          className="group rounded-xl border border-slate-300/80 bg-white/90 hover:border-indigo-500/60 hover:bg-white p-3 text-left transition flex flex-col gap-1.5"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-300">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600">
               <FileText className="w-3.5 h-3.5 shrink-0" />
               <span className="font-mono">[{src.id}]</span>
-              <span className="truncate text-slate-100">{src.title}</span>
+              <span className="truncate text-slate-900">{src.title}</span>
             </span>
-            <ExternalLink className="w-3.5 h-3.5 shrink-0 text-slate-500 group-hover:text-indigo-300" />
+            <ExternalLink className="w-3.5 h-3.5 shrink-0 text-slate-500 group-hover:text-indigo-600" />
           </div>
-          <div className="text-[11px] text-slate-400">
+          <div className="text-[11px] text-slate-500">
             {src.page !== null ? `Page ${src.page}` : "Web source"}
           </div>
-          <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed">
+          <p className="text-xs text-slate-600 line-clamp-3 leading-relaxed">
             {src.snippet}
           </p>
         </a>

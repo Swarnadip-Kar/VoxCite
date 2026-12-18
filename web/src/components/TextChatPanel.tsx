@@ -119,8 +119,8 @@ export function TextChatPanel({ slug }: { slug: string }) {
 
   return (
     <div className="flex-1 flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-900/70 border border-slate-800 px-3 py-2">
-        <span className="text-xs text-slate-400">
+      <div className="flex items-center justify-between gap-2 rounded-xl bg-white/70 border border-slate-200 px-3 py-2">
+        <span className="text-xs text-slate-500">
           Admission batch (optional):
         </span>
         <input
@@ -128,14 +128,14 @@ export function TextChatPanel({ slug }: { slug: string }) {
           value={batch}
           onChange={(e) => setBatch(e.target.value)}
           placeholder="e.g. 2022-23 or 2024"
-          className="w-40 sm:w-48 rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
+          className="w-40 sm:w-48 rounded-lg bg-[#FBFBFD] border border-slate-200 px-2.5 py-1 text-xs text-slate-800 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
         />
       </div>
 
-      <div className="flex-1 min-h-[280px] max-h-[55vh] overflow-y-auto rounded-2xl bg-slate-900/60 border border-slate-800 p-4 space-y-4">
+      <div className="flex-1 min-h-[280px] max-h-[55vh] overflow-y-auto rounded-2xl bg-white/60 border border-slate-200 p-4 space-y-4">
         {turns.length === 0 && (
           <div className="text-center py-10 space-y-2">
-            <p className="text-sm text-slate-300 font-medium">
+            <p className="text-sm text-slate-600 font-medium">
               Ask an academic question in text
             </p>
             <p className="text-xs text-slate-500 max-w-sm mx-auto">
@@ -158,8 +158,8 @@ export function TextChatPanel({ slug }: { slug: string }) {
             <div
               className={`rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed max-w-[90%] ${
                 turn.role === "user"
-                  ? "bg-indigo-600/85 text-white"
-                  : "bg-slate-800/90 text-slate-100"
+                  ? "bg-[#23253D]/85 text-white"
+                  : "bg-slate-100/90 text-slate-900"
               }`}
             >
               {turn.text || (streaming ? "Thinking..." : "")}
@@ -175,7 +175,7 @@ export function TextChatPanel({ slug }: { slug: string }) {
       </div>
 
       {error && (
-        <p className="text-xs text-rose-300 bg-rose-950/40 border border-rose-800/60 rounded-xl px-3 py-2">
+        <p className="text-xs text-rose-700 bg-rose-50 border border-rose-800/60 rounded-xl px-3 py-2">
           {error}
         </p>
       )}
@@ -187,12 +187,12 @@ export function TextChatPanel({ slug }: { slug: string }) {
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask about CGPA, add/drop, MOOCs, branch change..."
           disabled={streaming}
-          className="flex-1 rounded-full bg-slate-900 border border-slate-700 px-4 py-3 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
+          className="flex-1 rounded-full bg-white border border-slate-300 px-4 py-3 text-sm text-[#1E2033] placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
         />
         <button
           type="submit"
           disabled={streaming || !input.trim()}
-          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 px-5 py-3 text-sm font-semibold text-white transition cursor-pointer"
+          className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#23253D] hover:bg-[#32354F] disabled:opacity-50 px-5 py-3 text-sm font-semibold text-white transition cursor-pointer"
         >
           {streaming ? (
             <Loader2 className="w-4 h-4 animate-spin" />
