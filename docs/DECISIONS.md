@@ -86,6 +86,22 @@ This file tracks where current official provider documentation differs from (or 
   placement-policy answer from the prior turn; (2) meta requests (spell/pronounce/say-a-sentence/repeat) skip
   retrieval entirely (`is_meta_request`), removing the spurious "One moment." filler + ~3s wait before trivial
   language-play replies. Substantive turns keep the filler (real retrieval latency).
+- **Mid-sentence splits: dynamic endpointing + patient turn detector (18 Dec 2026):**
+  Users pausing mid-sentence to think were split into multiple turns. Fixes per LiveKit turn-detector docs:
+  endpointing `fixed`→`dynamic` (adapts within [min,max] to the speaker's measured pause statistics; Python-only),
+  `max_delay` 4.0→6.0s, and `TurnDetector(unlikely_threshold={"en":0.5,"hi":0.5})` (higher = more patient).
+  Trade-off accepted: slightly longer waits for fast speakers.
+- **Regional-language voice replies (18 Dec 2026):**
+  The spoken-language switch now also selects the reply voice on Deepgram Flux: hi→`flux-arjun-hi`, bn→`flux-mamun-bn`,
+  ta→`flux-gokul-ta`, te→`flux-pavan-te`, mr→`flux-pratik-mr` (auto/en-IN keep the configured English voice, default
+  Rohan). Verified intelligible via TTS→STT roundtrip in hi/bn/ta. Per-turn system instruction makes the LLM reply
+  entirely in the chosen language with numbers/dates as words (bn/ta/te/mr Flux voices are early access without
+  digit normalization; hi is mature). Retrieval still runs on the (possibly native-script) transcript — Gemini
+  embeddings are multilingual; English FTS simply won't match, vector path carries it.
+- **Sarvam pricing (checked 18 Dec 2026, sarvam.ai/api-pricing):**
+  Signup grants ₹100 free credits (never expire, no card); pay-as-you-go has no monthly fee — STT ₹0.49/min,
+  Bulbul v4 Flash TTS ₹2.00/1,000 chars, Bulbul v3 ₹3.00/1,000 chars. Enough for ~16 sample calls free; remains the
+  fallback option for deterministic pronunciation (dictionary) / full Indic STT if Deepgram limits bite.
 - **$200 free credit:**
   Confirmed: Deepgram provides $200 in Pay-As-You-Go credits with no card required and no expiration.
 
