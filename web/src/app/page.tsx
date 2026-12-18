@@ -71,7 +71,11 @@ export default function HomePage() {
         <h1 className="mt-8 max-w-3xl font-display text-[44px] leading-[1.05] tracking-tight text-[#1E2033] md:text-[64px]">
           Ask IIT Bhilai anything.
           <br />
-          Hear the cited answer.
+          Hear the{" "}
+          <span className="bg-gradient-to-r from-sr-indigo-600 to-sr-indigo-400 bg-clip-text text-transparent">
+            cited
+          </span>{" "}
+          answer.
         </h1>
 
         <p className="mt-5 w-full max-w-xl text-base leading-relaxed text-slate-600 md:text-lg">
@@ -125,7 +129,7 @@ export default function HomePage() {
                   href={doc.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="group flex items-center justify-between px-5 py-3.5 text-sm font-medium text-slate-700 transition hover:text-sr-indigo-700"
+                  className="group flex items-center justify-between px-5 py-3.5 text-sm font-medium text-slate-700 transition hover:bg-[#F5F7FF] hover:text-sr-indigo-700"
                 >
                   {doc.title}
                   <ExternalLink className="h-4 w-4 shrink-0 text-slate-300 transition group-hover:text-sr-indigo-600" />

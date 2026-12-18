@@ -21,7 +21,6 @@ import {
   MediaDeviceFailure,
 } from "livekit-client";
 import {
-  AlertTriangle,
   Languages,
   Loader2,
   MessageSquare,
@@ -246,39 +245,40 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#FBFBFD] text-slate-900 flex flex-col">
-      {/* Creator credit & privacy banner */}
-      <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-xs text-amber-800">
-        <div className="max-w-2xl mx-auto flex items-start gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
-          <p>
-            <strong>Built by Swarnadip Kar</strong> · IIT Bhilai CSE 2027 · DUGC CSE
-            Representative (2025–2027) ·{" "}
-            <a
-              href="https://github.com/Swarnadip-Kar/VoxCite"
-              target="_blank"
-              rel="noreferrer"
-              className="underline underline-offset-2 hover:text-amber-900"
-            >
-              GitHub
-            </a>
-            . Do not share personal details. Speech and text go to third-party AI
-            services (Deepgram, Groq, LiveKit, Gemini). Verify important dates and
-            rules with the academic office.
-          </p>
-        </div>
-      </div>
+    <div className="relative flex min-h-screen flex-col overflow-x-clip bg-[#FBFBFD] text-slate-900">
+      {/* Ambient gradient glows */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -top-32 right-[-10%] h-96 w-96 rounded-full opacity-30 blur-[100px]"
+        style={{
+          background:
+            "radial-gradient(ellipse, #A5BBFC 0%, #D5E2FF 40%, transparent 70%)",
+        }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-[-20%] left-[-10%] h-96 w-96 rounded-full opacity-20 blur-[100px]"
+        style={{
+          background:
+            "radial-gradient(ellipse, #FBCFE8 0%, #FDE68A 45%, transparent 70%)",
+        }}
+      />
 
       {/* Header */}
-      <header className="border-b border-slate-200 px-4 py-3.5">
-        <div className="max-w-2xl mx-auto flex items-center justify-between">
-          <div>
-            <h1 className="font-display text-xl font-semibold tracking-tight text-[#1E2033]">
-              VoxCite
-            </h1>
-            <p className="text-xs text-slate-500">
-              Academic Assistant · <span className="font-mono">/a/{slug}</span>
-            </p>
+      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/70 backdrop-blur-md">
+        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3.5">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[linear-gradient(to_bottom,#3A3F5C,#1E2033)] shadow-md shadow-indigo-900/20">
+              <Mic className="h-[18px] w-[18px] text-white" />
+            </span>
+            <div>
+              <h1 className="font-display text-xl font-semibold tracking-tight text-[#1E2033]">
+                VoxCite
+              </h1>
+              <p className="text-xs text-slate-500">
+                Academic Assistant · <span className="font-mono">/a/{slug}</span>
+              </p>
+            </div>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-slate-300 px-2.5 py-1 text-[11px] font-medium text-slate-600">
             <span
@@ -457,6 +457,29 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
           </LiveKitRoom>
         )}
       </main>
+
+      <footer className="relative z-10 px-4 pb-7 pt-2">
+        <div className="mx-auto max-w-2xl border-t border-slate-200/70 pt-4 text-center">
+          <p className="text-xs text-slate-500">
+            Built by{" "}
+            <strong className="font-semibold text-slate-700">Swarnadip Kar</strong> ·
+            IIT Bhilai CSE 2027 · DUGC CSE Representative (2025–2027) ·{" "}
+            <a
+              href="https://github.com/Swarnadip-Kar/VoxCite"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-sr-indigo-700 underline-offset-2 hover:underline"
+            >
+              GitHub
+            </a>
+          </p>
+          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+            Friendly reminder: verify important dates and rules with the academic
+            office. Speech &amp; text go to third-party AI services (Deepgram, Groq,
+            LiveKit, Gemini) — please avoid sharing personal details.
+          </p>
+        </div>
+      </footer>
     </div>
   );
 }

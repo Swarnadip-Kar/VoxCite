@@ -325,7 +325,7 @@ export default function AdminPage() {
 
   return (
     <div className="min-h-screen bg-[#FBFBFD] text-slate-900">
-      <header className="border-b border-slate-200 px-4 py-4">
+      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/70 px-4 py-4 backdrop-blur-md">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 className="font-display text-2xl font-semibold text-[#1E2033]">VoxCite Operator Console</h1>
@@ -358,6 +358,10 @@ export default function AdminPage() {
             </button>
           </div>
         </div>
+        <div
+          aria-hidden="true"
+          className="mx-auto mt-4 h-px max-w-6xl bg-gradient-to-r from-transparent via-sr-indigo-400/50 to-transparent"
+        />
       </header>
 
       <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
