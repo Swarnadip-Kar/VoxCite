@@ -102,6 +102,17 @@ This file tracks where current official provider documentation differs from (or 
   Signup grants ₹100 free credits (never expire, no card); pay-as-you-go has no monthly fee — STT ₹0.49/min,
   Bulbul v4 Flash TTS ₹2.00/1,000 chars, Bulbul v3 ₹3.00/1,000 chars. Enough for ~16 sample calls free; remains the
   fallback option for deterministic pronunciation (dictionary) / full Indic STT if Deepgram limits bite.
+- **Auto-mode language mirroring + localized filler + homepage doc links (18 Dec 2026):**
+  In Auto/en-IN sessions the reply language is now detected per user turn from the transcript's Unicode script
+  (Devanagari→Hindi, Bengali, Tamil, Telugu; ≥3 script codepoints) and the TTS voice is swapped mid-session via the
+  official `Agent.update_options(tts=...)` API (verified in installed 1.9.5; activity reads `agent.tts` per
+  generation). Explicit switch choices are never overridden; mirroring is sticky once triggered; roman/Hinglish
+  (Latin) stays English-voiced by design. The "One moment." filler is now spoken in the reply language
+  (`filler_phrase`) and its delay raised 1200→2500ms — measured cause of filler-on-every-turn was remote-DB
+  retrieval consistently exceeding the old 1.2s threshold. Homepage links the five official documents from
+  `ingest/documents.yaml` (same URLs retrieval cites). Remaining known splits: dynamic endpointing adapts after
+  observing pauses, so early-session splits can still occur; the contextual follow-up search makes them harmless
+  for retrieval correctness.
 - **$200 free credit:**
   Confirmed: Deepgram provides $200 in Pay-As-You-Go credits with no card required and no expiration.
 
