@@ -100,18 +100,24 @@ DEFAULT_LANGUAGE_HINTS: tuple[str, ...] = ("en-IN", "hi")
 # User-selectable spoken-language choices (web UI switch -> job metadata).
 # Values map to (Deepgram language, language_hints). Monolingual codes are
 # Nova-3 supported languages; "auto" keeps multilingual + hint biasing.
-STT_LANGUAGE_CHOICES: dict[str, tuple[str, tuple[str, ...]]] = {
-    "auto": ("multi", DEFAULT_LANGUAGE_HINTS),
-    "en-IN": ("en-IN", ()),
-    "hi": ("hi", ()),
-    "bn": ("bn", ()),
-    "ta": ("ta", ()),
-    "te": ("te", ()),
-    "mr": ("mr", ()),
+# choice -> (STT language, hints, TTS model override, reply language label).
+# tts_model None keeps the configured voice; reply label "" means English.
+# Regional voices are Deepgram Flux (hi is mature; bn/ta/te/mr are early
+# access catalogs). Verified intelligible via TTS->STT roundtrip Dec 2026.
+STT_LANGUAGE_CHOICES: dict[str, tuple[str, tuple[str, ...], str | None, str]] = {
+    "auto": ("multi", DEFAULT_LANGUAGE_HINTS, None, ""),
+    "en-IN": ("en-IN", (), None, ""),
+    "hi": ("hi", (), "flux-arjun-hi", "Hindi"),
+    "bn": ("bn", (), "flux-mamun-bn", "Bengali"),
+    "ta": ("ta", (), "flux-gokul-ta", "Tamil"),
+    "te": ("te", (), "flux-pavan-te", "Telugu"),
+    "mr": ("mr", (), "flux-pratik-mr", "Marathi"),
 }
 
 
-def stt_settings_for_choice(choice: object) -> tuple[str, tuple[str, ...]] | None:
+def stt_settings_for_choice(
+    choice: object,
+) -> tuple[str, tuple[str, ...], str | None, str] | None:
     """Resolve a user language choice to STT settings; None = keep server defaults."""
     if not isinstance(choice, str):
         return None
@@ -204,6 +210,8 @@ class AgentConfig:
     endpoint_max_delay: float = 6.0
     stt_keyterms: tuple[str, ...] = DEFAULT_KEYTERMS
     stt_language_hints: tuple[str, ...] = DEFAULT_LANGUAGE_HINTS
+    # Session reply language ("" = English); set from the user's language choice.
+    reply_language: str = ""
     retrieval_top_k: int = 3
     retrieval_candidate_k: int = 20
     min_cosine_similarity: float = 0.35
@@ -281,6 +289,7 @@ class AgentConfig:
             endpoint_max_delay=self.endpoint_max_delay,
             stt_keyterms=self.stt_keyterms,
             stt_language_hints=tuple(mc.get("stt_language_hints") or self.stt_language_hints),
+            reply_language=self.reply_language,
             retrieval_top_k=int(rc.get("top_k", self.retrieval_top_k)),
             retrieval_candidate_k=int(rc.get("candidate_k", self.retrieval_candidate_k)),
             min_cosine_similarity=float(rc.get("min_cosine_similarity", self.min_cosine_similarity)),
@@ -431,8 +440,14 @@ class CampusVoiceAgent(Agent):
         return self._rewrite_llm_instance
 
     async def on_enter(self) -> None:
+        instructions = GREETING_INSTRUCTIONS
+        if self._config.reply_language:
+            instructions += (
+                f" Speak entirely in simple spoken {self._config.reply_language}."
+                " Write numbers and dates as words, not digits."
+            )
         await self.session.generate_reply(
-            instructions=GREETING_INSTRUCTIONS,
+            instructions=instructions,
             allow_interruptions=True,
         )
 
@@ -458,6 +473,17 @@ class CampusVoiceAgent(Agent):
                 content=(
                     f"Speech recognition garbled the institute name. The user actually said: "
                     f"\"{query_text}\". Answer that, and say 'IIT Bhilai' if you need the name."
+                ),
+            )
+
+        if self._config.reply_language:
+            turn_ctx.add_message(
+                role="system",
+                content=(
+                    f"The student is speaking {self._config.reply_language}. "
+                    f"Reply entirely in simple spoken {self._config.reply_language}. "
+                    "Write numbers and dates as words, not digits. "
+                    "Keep spoken answers under three short sentences."
                 ),
             )
 

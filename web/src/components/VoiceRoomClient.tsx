@@ -346,7 +346,7 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
               ))}
             </select>
             <p className="text-[11px] text-slate-500 mt-1.5">
-              Replies are spoken in English.
+              Replies spoken in your selected language.
             </p>
           </div>
         )}

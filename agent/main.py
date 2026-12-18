@@ -93,12 +93,16 @@ async def entrypoint(ctx: JobContext) -> None:
             session_config,
             stt_language=lang_settings[0],
             stt_language_hints=lang_settings[1],
+            tts_model=lang_settings[2] or session_config.tts_model,
+            reply_language=lang_settings[3],
         )
         logger.info(
-            "STT language from user choice %r -> language=%s hints=%s",
+            "STT language from user choice %r -> language=%s hints=%s tts=%s reply=%s",
             metadata.get("stt_language"),
             lang_settings[0],
             lang_settings[1],
+            session_config.tts_model,
+            lang_settings[3] or "English",
         )
     agent_version_id = (
         active_version.agent_version_id if active_version else DEFAULT_AGENT_VERSION_ID

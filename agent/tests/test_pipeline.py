@@ -125,10 +125,10 @@ def test_build_stt_omits_hints_for_pinned_language(monkeypatch) -> None:
 
 
 def test_stt_language_choices() -> None:
-    assert stt_settings_for_choice("auto") == ("multi", ("en-IN", "hi"))
-    assert stt_settings_for_choice("en-IN") == ("en-IN", ())
-    assert stt_settings_for_choice("hi") == ("hi", ())
-    assert stt_settings_for_choice("bn") == ("bn", ())
+    assert stt_settings_for_choice("auto") == ("multi", ("en-IN", "hi"), None, "")
+    assert stt_settings_for_choice("en-IN") == ("en-IN", (), None, "")
+    assert stt_settings_for_choice("hi") == ("hi", (), "flux-arjun-hi", "Hindi")
+    assert stt_settings_for_choice("bn") == ("bn", (), "flux-mamun-bn", "Bengali")
     assert stt_settings_for_choice("xx") is None
     assert stt_settings_for_choice(None) is None
     assert stt_settings_for_choice(123) is None
@@ -179,6 +179,7 @@ class _FakeRewriteLLM:
 class _FakeTurnCtx:
     def __init__(self) -> None:
         self.messages: list[tuple[str, str]] = []
+        self.items: list = []  # mirrors llm.ChatContext.items
 
     def add_message(self, role=None, content=None, **kwargs) -> None:  # noqa: ANN001
         self.messages.append((role or "", content or ""))
@@ -290,6 +291,23 @@ async def test_no_retry_when_rewrite_unchanged(monkeypatch) -> None:
 
     assert len(calls) == 1
     assert not agent.last_turn_sources
+
+
+@pytest.mark.asyncio
+async def test_reply_language_instruction_injected(monkeypatch) -> None:
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        return _found_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig(reply_language="Hindi"))
+    ctx = _FakeTurnCtx()
+    await agent.on_user_turn_completed(
+        ctx, SimpleNamespace(text_content="leave policy kya hai")
+    )
+
+    assert any(
+        "Reply entirely in simple spoken Hindi" in content for _, content in ctx.messages
+    )
 
 
 @pytest.mark.asyncio
