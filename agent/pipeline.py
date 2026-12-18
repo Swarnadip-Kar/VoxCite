@@ -111,13 +111,20 @@ REWRITE_INSTRUCTIONS = (
     "Rewrite the question as the student most likely intended, in one simple English sentence. "
     "Use IIT Bhilai academic context: departments like CSE and ECE, CGPA, SGPA, backlog, "
     "add/drop, semester, leave policy, academic calendar. "
+    "Students also use colloquial festival names and short forms that official documents "
+    "phrase differently (for example 'Puja vacation' for the Dussehra/Vijaya Dashmi holidays "
+    "inside the Mid-Semester break, 'midsem'/'endsem' for mid-semester/end-semester "
+    "examinations, 'winter break' for the inter-semester vacation); rewrite those using the "
+    "official calendar terms. "
     "If the question is already clear, return it unchanged. Output only the rewritten question.\n"
     "Examples:\n"
     'Heard: "I am a fourth year NCSC department student" -> '
     'Intended: "I am a fourth year CSE department student in IIT Bhilai"\n'
     'Heard: "what is the ad drop window" -> Intended: "What is the add/drop window for courses?"\n'
     'Heard: "what is the minimum CGPA for a BTech degree" -> '
-    'Intended: "What is the minimum CGPA required for a BTech degree?"'
+    'Intended: "What is the minimum CGPA required for a BTech degree?"\n'
+    'Heard: "when is puja vacation starting" -> '
+    'Intended: "When does the mid-semester break start in the 2026-27 academic calendar?"'
 )
 
 DEFAULT_KEYTERMS: tuple[str, ...] = (
@@ -304,8 +311,8 @@ class AgentConfig:
     reply_language: str = ""
     retrieval_top_k: int = 3
     retrieval_candidate_k: int = 20
-    min_cosine_similarity: float = 0.35
-    embedding_model: str = "gemini-embedding-2"
+    min_cosine_similarity: float = 0.62
+    embedding_model: str = "@cf/baai/bge-base-en-v1.5"
     embedding_dim: int = 768
 
     @classmethod
@@ -344,9 +351,9 @@ class AgentConfig:
             ),
             retrieval_top_k=int(os.getenv("RETRIEVAL_TOP_K", "3")),
             retrieval_candidate_k=int(os.getenv("RETRIEVAL_CANDIDATE_K", "20")),
-            min_cosine_similarity=float(os.getenv("MIN_COSINE_SIMILARITY", "0.35")),
-            embedding_model=os.getenv("EMBEDDING_MODEL", "gemini-embedding-2").strip()
-            or "gemini-embedding-2",
+            min_cosine_similarity=float(os.getenv("MIN_COSINE_SIMILARITY", "0.62")),
+            embedding_model=os.getenv("EMBEDDING_MODEL", "@cf/baai/bge-base-en-v1.5").strip()
+            or "@cf/baai/bge-base-en-v1.5",
             embedding_dim=int(os.getenv("EMBEDDING_DIM", "768")),
         )
 

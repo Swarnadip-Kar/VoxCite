@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import os
 import re
 import difflib
 import time
 from dataclasses import dataclass
+from typing import Any
 
 import aiohttp
 
@@ -105,6 +107,23 @@ _HOLIDAY_SYNONYMS = {
     "diwali": "deepavali",
     "eid": "id-ul-fitr id-ul-zuha bakrid",
     "bakrid": "eid id-ul-zuha",
+    # Corpus-verified document phrases (calendar rows / UG Manual 2.5.2):
+    # users say short/colloquial forms, documents say the long official ones.
+    "midsem": "mid-semester examinations break",
+    "endsem": "end-semester examinations",
+    "end-sem": "end-semester examinations",
+    "mid-sem": "mid-semester break examinations",
+    "winter break": "inter-semester break vacation",
+    "winter vacation": "inter-semester break vacation",
+    "summer break": "inter-semester vacation summer break",
+    "summer vacation": "inter-semester vacation summer",
+    "christmas break": "christmas vacation inter-semester break",
+    # Bare "vacation(s)" never appears as such in the calendar/UG Manual §2.5.2,
+    # which say "Mid-semester break" / "inter-semester break (vacation)" — and
+    # per-holiday chunks otherwise crowd out the chunk that actually answers
+    # "what are the vacations called" (18 Dec 2026 eval q52).
+    "vacation": "mid-semester break inter-semester vacation intra-semester break",
+    "vacations": "mid-semester break inter-semester vacation intra-semester break",
 }
 
 
@@ -285,6 +304,25 @@ def is_refusal_or_clarification(text: str) -> bool:
     )
 
 
+# Embeddings run on Cloudflare Workers AI (free daily neuron allocation);
+# Gemini embeddings were retired 18 Dec 2026 after free-tier quota (HTTP 429)
+# burned by repeated eval runs. Output is 768-dim, matching vector(768).
+CLOUDFLARE_EMBEDDING_MODEL = "@cf/baai/bge-base-en-v1.5"
+# bge pooling must match ingest exactly (cls vs mean spaces are incompatible);
+# Cloudflare recommends cls for larger inputs.
+EMBEDDING_POOLING = "cls"
+
+
+def _resolve_embedding_model(model: str | None = None) -> str:
+    """Env/DB config may still name the old Gemini model; never send it to Cloudflare."""
+    env_model = os.getenv("EMBEDDING_MODEL", "").strip()
+    for candidate in (env_model, model or ""):
+        candidate = candidate.strip()
+        if candidate.startswith("@cf/"):
+            return candidate
+    return CLOUDFLARE_EMBEDDING_MODEL
+
+
 async def embed_query_async(
     query_text: str,
     *,
@@ -294,22 +332,22 @@ async def embed_query_async(
     dim: int = 768,
     timeout_s: float = 3.5,
 ) -> list[float] | None:
-    resolved_key = (api_key if api_key is not None else os.getenv("GOOGLE_API_KEY", "")).strip()
-    if not resolved_key or not query_text.strip():
+    # api_key kept for call-site compatibility; when passed it is the
+    # Cloudflare API token, otherwise CLOUDFLARE_API_TOKEN env is used.
+    if not query_text.strip():
+        return None
+    account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
+    token = (api_key if api_key is not None else os.getenv("CLOUDFLARE_API_TOKEN", "")).strip()
+    if not account_id or not token:
         return None
 
-    resolved_model = (model or os.getenv("EMBEDDING_MODEL", "gemini-embedding-2")).strip()
-    resolved_model = resolved_model.removeprefix("models/")
+    resolved_model = _resolve_embedding_model(model)
     url = (
-        f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{resolved_model}:embedContent?key={resolved_key}"
+        f"https://api.cloudflare.com/client/v4/accounts/{account_id}"
+        f"/ai/run/{resolved_model}"
     )
-    payload = {
-        "model": f"models/{resolved_model}",
-        "content": {"parts": [{"text": query_text}]},
-        "taskType": "RETRIEVAL_QUERY",
-        "outputDimensionality": dim,
-    }
+    headers = {"Authorization": f"Bearer {token}"}
+    payload: dict[str, Any] = {"text": [query_text], "pooling": EMBEDDING_POOLING}
 
     session = (
         http_session
@@ -320,18 +358,26 @@ async def embed_query_async(
         async with session.post(
             url,
             json=payload,
+            headers=headers or None,
             timeout=aiohttp.ClientTimeout(total=timeout_s),
         ) as resp:
             if resp.status != 200:
-                logger.warning("Gemini query embedding failed with HTTP %s", resp.status)
+                logger.warning(
+                    "Cloudflare query embedding failed with HTTP %s", resp.status
+                )
                 return None
             data = await resp.json()
-            values = (data.get("embedding") or {}).get("values")
+            if data.get("success") is False:
+                logger.warning("Cloudflare query embedding returned success=false")
+                return None
+            rows = (data.get("result") or {}).get("data")
+            values = rows[0] if isinstance(rows, list) and rows else None
             if isinstance(values, list) and len(values) == dim:
                 return [float(v) for v in values]
+            logger.warning("Cloudflare query embedding returned malformed values")
             return None
     except Exception as exc:  # noqa: BLE001
-        logger.warning("Gemini query embedding failed, falling back to FTS: %s", exc)
+        logger.warning("Cloudflare query embedding failed, falling back to FTS: %s", exc)
         return None
     # Shared/caller sessions are intentionally never closed here.
 
@@ -357,6 +403,43 @@ def _get_embed_session() -> aiohttp.ClientSession:
     return _embed_session
 
 
+# Dual-gate FTS floor (measured 18 Dec 2026 over live search_chunks ranks):
+# real/terminology queries score fts_rank 0.009-0.011 (calendar vacation rows)
+# while unanswerable queries top out ~0.005 (hostel rent, Wi-Fi password).
+# Cosine alone discards abstract terminology questions ("what are vacations
+# called") whose embedding is weak against table chunks despite strong FTS.
+# Under bge-base-en-v1.5 (golden 52q re-measurement, same day) FTS separation
+# holds (unanswerable max 0.0074) and the cosine floor rose 0.35 -> 0.62.
+MIN_FTS_RANK_FALLBACK = 0.008
+
+
+def _resolve_fts_rank_floor(value: float | None = None) -> float:
+    """Explicit arg wins, then MIN_FTS_RANK_FALLBACK env, then the measured default.
+
+    Invalid env config must never widen/narrow the gate silently in prod.
+    """
+    raw: object = value if value is not None else os.getenv("MIN_FTS_RANK_FALLBACK", "")
+    try:
+        parsed = float(raw)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return MIN_FTS_RANK_FALLBACK
+    return parsed if math.isfinite(parsed) and parsed >= 0 else MIN_FTS_RANK_FALLBACK
+
+
+def _passes_retrieval_gate(
+    rows: Any,
+    *,
+    min_cosine_similarity: float,
+    min_fts_rank_fallback: float = MIN_FTS_RANK_FALLBACK,
+) -> bool:
+    """Keep rows when either signal is strong: best cosine OR best FTS rank."""
+    best_cos = max((float(r[10]) for r in rows if r[10] is not None), default=-1.0)
+    if best_cos >= min_cosine_similarity:
+        return True
+    best_fts = max((float(r[11]) for r in rows if r[11] is not None), default=0.0)
+    return best_fts >= min_fts_rank_fallback
+
+
 async def retrieve_sources(
     query_text: str,
     *,
@@ -364,8 +447,9 @@ async def retrieve_sources(
     dsn: str | None = None,
     top_k: int = 3,
     candidate_k: int = 20,
-    min_cosine_similarity: float = 0.35,
-    embedding_model: str = "gemini-embedding-2",
+    min_cosine_similarity: float = 0.62,
+    min_fts_rank_fallback: float | None = None,
+    embedding_model: str = CLOUDFLARE_EMBEDDING_MODEL,
     embedding_dim: int = 768,
     http_session: aiohttp.ClientSession | None = None,
 ) -> RetrievalResult:
@@ -415,15 +499,17 @@ async def retrieve_sources(
             elapsed_ms=(time.perf_counter() - started) * 1000.0,
         )
 
-    if vector is not None:
-        best_cos = max((float(r[10]) for r in rows if r[10] is not None), default=-1.0)
-        if best_cos < min_cosine_similarity:
-            return RetrievalResult(
-                sources=[],
-                db_available=True,
-                used_vector_search=True,
-                elapsed_ms=(time.perf_counter() - started) * 1000.0,
-            )
+    if vector is not None and not _passes_retrieval_gate(
+        rows,
+        min_cosine_similarity=min_cosine_similarity,
+        min_fts_rank_fallback=_resolve_fts_rank_floor(min_fts_rank_fallback),
+    ):
+        return RetrievalResult(
+            sources=[],
+            db_available=True,
+            used_vector_search=True,
+            elapsed_ms=(time.perf_counter() - started) * 1000.0,
+        )
 
     sources: list[SourceItem] = []
     for idx, row in enumerate(rows, start=1):

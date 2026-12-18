@@ -10,6 +10,21 @@ const HOLIDAY_SYNONYMS: Record<string, string> = {
   diwali: "deepavali",
   eid: "id-ul-fitr id-ul-zuha bakrid",
   bakrid: "eid id-ul-zuha",
+  midsem: "mid-semester examinations break",
+  endsem: "end-semester examinations",
+  "end-sem": "end-semester examinations",
+  "mid-sem": "mid-semester break examinations",
+  "winter break": "inter-semester break vacation",
+  "winter vacation": "inter-semester break vacation",
+  "summer break": "inter-semester vacation summer break",
+  "summer vacation": "inter-semester vacation summer",
+  "christmas break": "christmas vacation inter-semester break",
+  // Bare "vacation(s)" never appears as such in the calendar/UG Manual §2.5.2,
+  // which say "Mid-semester break" / "inter-semester break (vacation)" — and
+  // per-holiday chunks otherwise crowd out the chunk that actually answers
+  // "what are the vacations called" (18 Dec 2026 eval q52).
+  vacation: "mid-semester break inter-semester vacation intra-semester break",
+  vacations: "mid-semester break inter-semester vacation intra-semester break",
 };
 
 export function expandSearchSynonyms(text: string): string {

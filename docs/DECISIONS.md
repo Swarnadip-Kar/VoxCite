@@ -156,9 +156,27 @@ This file tracks where current official provider documentation differs from (or 
 - **Groq free-tier rate limits vary / lower than doc estimate:**
   Design Doc §4 assumes `30 RPM, 1,000 RPD, 8,000 TPM, 200,000 TPD` per `gpt-oss` model. Current Groq documentation shows `10 RPM / 100 RPD` for `openai/gpt-oss-120b` in some free-tier tables and `30 RPM / 1,000 RPD` in others. Do not assume 30 RPM / 1,000 RPD without verifying `console.groq.com -> Settings -> Limits`; handle HTTP 429 and fallback models gracefully.
 
-### 1.5 Gemini Embeddings (for M2)
-- **Stable model ID & auto-normalization:**
-  `gemini-embedding-2-preview` is deprecated and routes to `gemini-embedding-2`. Output dimensions of `768` (via MRL `output_dimensionality=768`) are **automatically normalized** by the API, so manual L2 post-normalization is not required.
+### 1.5 Embeddings: Gemini (retired) → Cloudflare Workers AI (18 Dec 2026)
+- **Gemini retired:** `gemini-embedding-2` free-tier quota (HTTP 429, per-project
+  daily cap) was burned by repeated eval runs, degrading retrieval to FTS-only.
+  Gemini embeddings are removed from ingest, agent, and web entirely
+  (`GOOGLE_API_KEY` remains only for the LLM Gemini fallback in `llm.ts`).
+- **Current model:** `@cf/baai/bge-base-en-v1.5` on Cloudflare Workers AI —
+  768-dim (matches `vector(768)`, no schema migration), 6,058 neurons per 1M
+  input tokens against a 10,000-neuron/day free allocation (~40k–110k typical
+  queries/day, effectively uncapped at this deployment's volume).
+- **Pooling `cls` everywhere** (ingest + agent + web must match exactly; `mean`
+  is Cloudflare's default but lives in a different vector space).
+- **Rollout order:** re-ingest the corpus with bge embeddings before relying on
+  vector scores — bge query vectors against old Gemini document vectors are
+  meaningless (migration 010 updates `retrieval_config.embedding_model`;
+  `ingest.py --force` bypasses the content-hash skip for this).
+- **Gate floors re-measured for bge (18 Dec 2026, golden 52q, raw queries):**
+  answerable cosines mostly ≥0.64 (min q20 0.580 backed by FTS 0.509; raw
+  Hinglish q42 0.585/FTS 0.003 is the one casualty — the served path
+  LLM-rewrites it first), unanswerable/injection ≤0.632 with FTS ≤0.0074.
+  Floors set to cosine ≥0.62 OR FTS ≥0.008 (was 0.35 on Gemini, which would
+  leak nearly everything under bge).
 
 ### 1.6 Neon & Upstash Free-Tier Quotas (for M2/M4/M5)
 - **Neon:** 100 CU-hours/month, **1 GB** storage per project, auto-suspends after 5 idle minutes.

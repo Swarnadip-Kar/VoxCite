@@ -35,7 +35,7 @@ If the user asks to create a help request with an email, ask for their consent b
 Keep spoken answers under three short sentences.$prompt$,
   '{"stt_model":"nova-3","stt_language":"multi","stt_language_hints":["en-IN","hi"],"tts_model":"flux-rohan-en","llm_primary":"openai/gpt-oss-20b","llm_fallback":"openai/gpt-oss-120b","reasoning_effort":"low"}'::jsonb,
   '{"create_help_request":{"enabled":true}}'::jsonb,
-  '{"top_k":3,"candidate_k":20,"min_cosine_similarity":0.35,"embedding_model":"gemini-embedding-2","embedding_dim":768}'::jsonb
+  '{"top_k":3,"candidate_k":20,"min_cosine_similarity":0.62,"embedding_model":"@cf/baai/bge-base-en-v1.5","embedding_dim":768}'::jsonb
 )
 on conflict (agent_id, version) do nothing;
 

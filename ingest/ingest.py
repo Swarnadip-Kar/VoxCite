@@ -89,6 +89,7 @@ def ingest_manifest(
     manifest_path: Path,
     *,
     dry_run: bool = False,
+    force: bool = False,
     dsn: str = "",
     business_id: str = DEFAULT_BUSINESS_ID,
 ) -> list[DocReport]:
@@ -124,7 +125,9 @@ def ingest_manifest(
 
                 if not dry_run and conn is None:
                     conn = _connect()
-                if conn is not None:
+                # force re-embeds even when content is unchanged — required after
+                # an embedding-model/pooling switch, where old vectors are invalid.
+                if conn is not None and not force:
                     with conn.cursor() as cur:
                         cur.execute(
                             """
@@ -291,10 +294,16 @@ def main() -> int:
         default=Path(__file__).resolve().parent / "documents.yaml",
     )
     parser.add_argument("--dry-run", action="store_true", help="Extract and chunk without DB/embeddings")
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Re-embed and re-insert even when document content is unchanged "
+        "(required after switching the embedding model or pooling)",
+    )
     args = parser.parse_args()
 
     dsn = os.getenv("DATABASE_URL", "").strip()
-    reports = ingest_manifest(args.manifest, dry_run=args.dry_run, dsn=dsn)
+    reports = ingest_manifest(args.manifest, dry_run=args.dry_run, force=args.force, dsn=dsn)
     print_report(reports)
     return 1 if any(r.status == "failed" for r in reports) else 0
 

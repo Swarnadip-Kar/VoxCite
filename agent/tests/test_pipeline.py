@@ -344,6 +344,10 @@ def test_expand_search_synonyms_for_holiday_terms() -> None:
     assert "mid-semester break" in expanded
     assert "deepavali" in expand_search_synonyms("diwali 2026 date")
     assert expand_search_synonyms("minimum cgpa for btech") == "minimum cgpa for btech"
+    # Terminology miss (eval q52): bare "vacations" must pull in the official
+    # calendar/manual terms so the answering chunk outranks per-holiday chunks.
+    expanded = expand_search_synonyms("what are the vacations called in the 2026-27 academic calendar?")
+    assert "mid-semester break" in expanded and "inter-semester vacation" in expanded
 
 
 def test_source_question_and_followup_cue_detectors() -> None:

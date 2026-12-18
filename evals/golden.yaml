@@ -69,28 +69,32 @@ questions:
     category: factual
     question: "Within how many weeks of the end of the semester must an I grade be converted to a regular grade?"
     expected_doc: "UG Manual"
-    expected_page: 21
+    # Handbook p17 states the same one-week rule (verified 18 Dec 2026).
+    expected_pages: [21, 17]
     expected_facts: ["one week"]
 
   - id: q11
     category: factual
     question: "How many numeric grade points does an A- grade carry?"
     expected_doc: "UG Manual"
-    expected_page: 20
+    # Handbook p16 grade table: A- = 9 (verified 18 Dec 2026).
+    expected_pages: [20, 16]
     expected_facts: ["9"]
 
   - id: q12
     category: factual
     question: "How is CGPA notionally converted into percentage?"
     expected_doc: "UG Manual"
-    expected_page: 22
+    # Handbook p18 states the same x10 conversion (verified 18 Dec 2026).
+    expected_pages: [22, 18]
     expected_facts: ["10"]
 
   - id: q13
     category: factual
     question: "What CGPA is considered First Class for graduates?"
     expected_doc: "UG Manual"
-    expected_page: 22
+    # Handbook p18 states the same CGPA >= 6 rule (verified 18 Dec 2026).
+    expected_pages: [22, 18]
     expected_facts: ["6"]
 
   - id: q14
@@ -358,3 +362,23 @@ questions:
     expected_doc: null
     expected_page: null
     expected_facts: []
+
+  - id: q51
+    category: factual
+    question: "When is the Puja vacation starting for 2026-27?"
+    expected_doc: "Academic Calendar 2026-27 Monsoon"
+    expected_pages: [1]
+    expected_facts: ["17/10/2026", "17 october 2026"]
+    fact_mode: "any"
+
+  - id: q52
+    category: factual
+    question: "What are the vacations called in the 2026-27 academic calendar?"
+    expected_doc: "Academic Calendar 2026-27 Monsoon"
+    # UG Manual §2.5.2 (p27) states the terms verbatim ("intra-semester break
+    # (Mid-semester break) and inter-semester break (vacation)"); the calendar
+    # itself uses a Unicode hyphen in "Mid-Semester" and does not spell out
+    # "inter-semester" as text. Verified in DB 18 Dec 2026.
+    expected_pages: [1, 27]
+    expected_facts: ["mid-semester break", "inter-semester"]
+    fact_mode: "any"

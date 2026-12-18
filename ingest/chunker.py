@@ -177,6 +177,76 @@ def estimate_tokens(text: str) -> list[str]:
     return re.findall(r"\S+", text)
 
 
+_HOLIDAY_LIST_MARKER = "Holidays in this period:"
+_HOLIDAY_DATE_RE = re.compile(r"\(\s*\d{1,2}\s+[A-Za-z]+\s+\d{4}[^)]*\)")
+
+
+def _extract_holiday_items(body: str) -> tuple[str, list[str]]:
+    """Split a dense calendar holiday list into one segment per holiday.
+
+    A whole year of holidays in a single chunk dilutes its embedding, so a
+    question about one festival ("Puja vacation") can never retrieve it
+    cleanly. Per-holiday segments (same page, own heading) match directly.
+    Calendar pages contain the list twice (raw text + markdown table), so
+    loop until no list remains and dedupe identical items.
+    """
+    items: list[str] = []
+    seen: set[str] = set()
+    rest = body
+    while True:
+        idx = rest.find(_HOLIDAY_LIST_MARKER)
+        if idx == -1:
+            break
+        tail = rest[idx + len(_HOLIDAY_LIST_MARKER) :]
+        matches = list(_HOLIDAY_DATE_RE.finditer(tail))
+        if len(matches) < 3:
+            break
+        start = 0
+        for m in matches:
+            seg = tail[start : m.end()].strip().lstrip(",").strip()
+            start = m.end()
+            if "(" not in seg:
+                continue
+            seg = re.sub(r"\s+", " ", seg).strip()
+            key = seg.lower()
+            if key not in seen:
+                seen.add(key)
+                items.append(seg)
+        rest = rest[:idx] + " " + tail[matches[-1].end() :].lstrip(" .|")
+    return rest, items
+
+
+def _chunk_segment(
+    title: str,
+    page: int | None,
+    heading: str | None,
+    text: str,
+    max_tokens: int,
+    overlap_tokens: int,
+) -> list[ChunkRecord]:
+    prefix = f"[{title} | {heading}]" if heading else f"[{title}]"
+    prefix_tokens = estimate_tokens(prefix)
+    budget = max(80, max_tokens - len(prefix_tokens))
+    step = max(20, budget - overlap_tokens)
+    words = estimate_tokens(text)
+    out: list[ChunkRecord] = []
+    start = 0
+    while start < len(words):
+        end = min(len(words), start + budget)
+        out.append(
+            ChunkRecord(
+                page=page,
+                heading=heading,
+                content=f"{prefix}\n{' '.join(words[start:end])}",
+                token_count=len(prefix_tokens) + (end - start),
+            )
+        )
+        if end >= len(words):
+            break
+        start += step
+    return out
+
+
 def chunk_pages(
     title: str,
     pages: list[ExtractedPage],
@@ -194,39 +264,23 @@ def chunk_pages(
         if not body:
             continue
 
-        prefix = f"[{title} | {page_item.heading}]" if page_item.heading else f"[{title}]"
-        prefix_tokens = estimate_tokens(prefix)
-        budget = max(80, max_tokens - len(prefix_tokens))
-        step = max(20, budget - overlap_tokens)
-
-        words = estimate_tokens(body)
-        if len(words) <= budget:
-            full_text = f"{prefix}\n{' '.join(words)}"
-            chunks.append(
-                ChunkRecord(
-                    page=page_item.page,
-                    heading=page_item.heading,
-                    content=full_text,
-                    token_count=len(prefix_tokens) + len(words),
+        rest, holiday_items = _extract_holiday_items(body)
+        segments: list[tuple[str, str | None]] = [(rest, page_item.heading)]
+        segments += [
+            (f"Holidays in this period: {item}", "Holidays in this period")
+            for item in holiday_items
+        ]
+        for seg_text, seg_heading in segments:
+            if seg_text.strip():
+                chunks.extend(
+                    _chunk_segment(
+                        title,
+                        page_item.page,
+                        seg_heading,
+                        seg_text,
+                        max_tokens,
+                        overlap_tokens,
+                    )
                 )
-            )
-            continue
-
-        start = 0
-        while start < len(words):
-            end = min(len(words), start + budget)
-            slice_words = words[start:end]
-            full_text = f"{prefix}\n{' '.join(slice_words)}"
-            chunks.append(
-                ChunkRecord(
-                    page=page_item.page,
-                    heading=page_item.heading,
-                    content=full_text,
-                    token_count=len(prefix_tokens) + len(slice_words),
-                )
-            )
-            if end >= len(words):
-                break
-            start += step
 
     return chunks

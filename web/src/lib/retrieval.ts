@@ -1,6 +1,7 @@
 import { getPool, hasDatabaseUrl } from "./db";
 import { embedQuery } from "./embeddings";
 import { buildSourceUrl, SourceItem } from "./citations";
+import { passesRetrievalGate, resolveMinFtsRankFallback } from "./retrievalGate";
 import { expandSearchSynonyms } from "./searchSynonyms";
 
 export interface RetrievedSource extends SourceItem {
@@ -47,9 +48,13 @@ export async function retrieveSources(
     return { sources: [], dbAvailable: false, usedVectorSearch: false };
   }
 
-  const topK = Number.parseInt(process.env.RETRIEVAL_TOP_K || "3", 10) || 3;
-  const candidateK = Number.parseInt(process.env.RETRIEVAL_CANDIDATE_K || "20", 10) || 20;
-  const minCosine = Number.parseFloat(process.env.MIN_COSINE_SIMILARITY || "0.35");
+  const parsedTopK = Number.parseInt(process.env.RETRIEVAL_TOP_K || "3", 10);
+  const topK = parsedTopK > 0 ? parsedTopK : 3;
+  const parsedCandidateK = Number.parseInt(process.env.RETRIEVAL_CANDIDATE_K || "20", 10);
+  const candidateK = parsedCandidateK > 0 ? parsedCandidateK : 20;
+  const parsedMinCosine = Number.parseFloat(process.env.MIN_COSINE_SIMILARITY || "0.62");
+  const minCosine = Number.isFinite(parsedMinCosine) ? parsedMinCosine : 0.62;
+  const minFtsRankFallback = resolveMinFtsRankFallback(process.env.MIN_FTS_RANK_FALLBACK);
 
   const expandedQuery = expandSearchSynonyms(queryText);
   const vector = await embedQuery(expandedQuery);
@@ -67,16 +72,15 @@ export async function retrieveSources(
       return { sources: [], dbAvailable: true, usedVectorSearch: vector !== null };
     }
 
-    if (vector !== null) {
-      const bestCosine = Math.max(
-        ...rows.map((r) => (typeof r.cosine_similarity === "number" ? r.cosine_similarity : -1)),
-      );
-      if (bestCosine < minCosine) {
-        return { sources: [], dbAvailable: true, usedVectorSearch: true };
-      }
+    // Dual gate: weak cosine alone must not discard strong FTS hits
+    // (abstract terminology questions embed weakly against table chunks).
+    // Skipped when the embedding call failed (e.g. HTTP 429): FTS-only
+    // degradation returns whatever FTS found, matching the Python agent.
+    if (vector !== null && !passesRetrievalGate(rows, minCosine, minFtsRankFallback)) {
+      return { sources: [], dbAvailable: true, usedVectorSearch: true };
     }
 
-    const sources: RetrievedSource[] = rows.map((row, idx) => ({
+const sources: RetrievedSource[] = rows.map((row, idx) => ({
       id: `S${idx + 1}`,
       title: row.title,
       page: row.page,
@@ -92,7 +96,12 @@ export async function retrieveSources(
       dbAvailable: true,
       usedVectorSearch: vector !== null,
     };
-  } catch {
+  } catch (err) {
+    // Message only: pg errors must not leak connection details into logs.
+    console.error(
+      "[retrieval] search_chunks failed, returning dbAvailable=false:",
+      err instanceof Error ? err.message : "unknown error",
+    );
     return { sources: [], dbAvailable: false, usedVectorSearch: vector !== null };
   }
 }
