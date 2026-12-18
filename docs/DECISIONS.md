@@ -170,6 +170,16 @@ This file tracks where current official provider documentation differs from (or 
   footer. Headers (voice room + admin) became sticky glass (`bg-white/70 backdrop-blur`) with gradient icon
   chips and fading indigo hairlines; voice page gained ambient indigo/blush radial glows; homepage headline
   "cited" gets an indigo gradient and doc rows a hover wash. Screenshot-verified.
+- **LLM roles swapped after measured A/B; endpoint floor 0.5s (18 Dec 2026):**
+  Bench on 8 golden factual questions with real retrieval + agent-identical grounded prompt:
+  120B facts 5/8 (2× HTTP 429 TPM errors, 1 narrow-space false miss), TTFT median 743ms;
+  20B facts 7/8 (1× 429), TTFT median 669ms, total 699ms vs 817ms. Equal quality where answered,
+  ~75-120ms faster, and 120B's 8k TPM free-tier budget is better spent as fallback. Primary is now
+  `gpt-oss-20b`, fallback `gpt-oss-120b` (code defaults, env, seed, migration 006 applied+verified in DB;
+  garble-rewrite LLM pinned explicitly to 20B independent of roles). Gain is modest — most turn latency is
+  retrieval embedding (~1s, Gemini) and the 0.8s endpointing floor, now 0.5s (dynamic endpointing lower bound;
+  reversible via ENDPOINT_MIN_DELAY). Full 50-question golden run via evals/run.py remains the release-gate
+  check for the swap at scale.
 - **Per-turn language mirroring, casual Hindi, count guidance, embed session (18 Dec 2026):**
   Transcript review showed Auto mirroring was sticky: after one Hindi turn, later English questions still got
   Hindi replies in the Hindi voice. Mirroring is now per-turn (last-prompt language wins; Latin turns flip back
