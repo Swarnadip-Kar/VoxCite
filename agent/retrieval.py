@@ -92,6 +92,20 @@ def is_smalltalk(text: str) -> bool:
     return bool(_SMALLTALK_RE.match(text.strip()))
 
 
+# Requests about language itself ("spell X", "say a sentence with the word Y",
+# "how do you pronounce Z") need no document lookup either.
+_META_REQUEST_RE = re.compile(
+    r"^(?:spell\b|how do you (?:spell|pronounce)|pronounce\b|"
+    r"say (?:a|the) sentence with (?:the word )?|repeat(?: after me)?\b)",
+    re.IGNORECASE,
+)
+
+
+def is_meta_request(text: str) -> bool:
+    """Spelling/pronunciation/repeat requests need no document lookup."""
+    return bool(_META_REQUEST_RE.match(text.strip()))
+
+
 @dataclass(frozen=True)
 class SourceItem:
     id: str

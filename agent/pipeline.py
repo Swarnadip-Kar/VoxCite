@@ -25,6 +25,7 @@ from events import EventPublisher
 from retrieval import (
     SourceItem,
     format_sources_block,
+    is_meta_request,
     is_smalltalk,
     normalize_institute_name,
     normalize_model_text,
@@ -448,14 +449,26 @@ class CampusVoiceAgent(Agent):
                 ),
             )
 
-        if is_smalltalk(query_text):
+        if is_smalltalk(query_text) or is_meta_request(query_text):
             turn_ctx.add_message(
                 role="system",
                 content="No document lookup was needed. Reply naturally in one short sentence.",
             )
             return
 
-        search_text = strip_institute_for_search(query_text)
+        # Short follow-ups ("That's what", "And for the second semester?") only
+        # make sense with the previous question; prepend it for retrieval so the
+        # agent does not contradict itself by searching the fragment alone.
+        search_query = query_text
+        if len(query_text.split()) <= 4:
+            for item in reversed(turn_ctx.items):
+                if isinstance(item, llm.ChatMessage) and item.role == "user":
+                    prev = (item.text_content or "").strip()
+                    if prev and prev != query_text:  # skip the current message itself
+                        search_query = f"{prev} {query_text}"
+                        break
+
+        search_text = strip_institute_for_search(search_query)
         retrieval_task = asyncio.create_task(
             retrieve_sources(
                 search_text,

@@ -7,7 +7,12 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from retrieval import is_smalltalk, normalize_institute_name, strip_institute_for_search
+from retrieval import (
+    is_meta_request,
+    is_smalltalk,
+    normalize_institute_name,
+    strip_institute_for_search,
+)
 
 
 @pytest.mark.parametrize(
@@ -41,3 +46,24 @@ def test_smalltalk(text: str) -> None:
 @pytest.mark.parametrize("text", ["How many IITs are there?", "leave policy", "what is the attendance rule"])
 def test_real_questions_are_not_smalltalk(text: str) -> None:
     assert not is_smalltalk(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "spell Bhilai",
+        "Spell Milai once for me",
+        "how do you pronounce CGPA",
+        "say a sentence with the word Bhilai",
+        "repeat after me",
+    ],
+)
+def test_meta_requests(text: str) -> None:
+    assert is_meta_request(text)
+
+
+@pytest.mark.parametrize(
+    "text", ["what is the leave policy", "spellbound by the rules", "say hello to the office"]
+)
+def test_real_questions_are_not_meta(text: str) -> None:
+    assert not is_meta_request(text)

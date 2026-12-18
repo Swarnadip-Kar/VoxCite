@@ -289,6 +289,46 @@ async def test_no_retry_when_rewrite_unchanged(monkeypatch) -> None:
 
 
 @pytest.mark.asyncio
+async def test_short_followup_expands_search_with_previous_question(monkeypatch) -> None:
+    captured: list[str] = []
+
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        captured.append(query)
+        return _found_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig())
+    ctx = llm.ChatContext()
+    ctx.add_message(role="user", content="What is the placement policy of IIT Bhilai?")
+    ctx.add_message(role="user", content="That's what")
+    await agent.on_user_turn_completed(
+        ctx, SimpleNamespace(text_content="That's what")
+    )
+
+    assert captured and captured[0].startswith("What is the placement policy")
+    assert "That's what" in captured[0]
+
+
+@pytest.mark.asyncio
+async def test_meta_request_skips_retrieval(monkeypatch) -> None:
+    captured: list[str] = []
+
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        captured.append(query)
+        return _found_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig())
+    ctx = _FakeTurnCtx()
+    await agent.on_user_turn_completed(
+        ctx, SimpleNamespace(text_content="Spell Bhilai once for me")
+    )
+
+    assert captured == []
+    assert any(role == "system" for role, _ in ctx.messages)
+
+
+@pytest.mark.asyncio
 async def test_hallucinated_rewrite_is_not_retried(monkeypatch) -> None:
     calls: list[str] = []
 
