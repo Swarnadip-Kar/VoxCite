@@ -83,6 +83,16 @@ test("parseCitationMarkers normalizes spaced, zero-width, lenticular, and groupe
   );
 });
 
+test("parseCitationMarkers accepts translated marker prefixes", () => {
+  // Hindi replies may translate the marker word ("[स्रोत S1]"); it must
+  // still parse as S1 instead of leaking through as unverified raw text.
+  const result = parseCitationMarkers("छुट्टी नीति [स्रोत S1] में है।", SAMPLE_SOURCES);
+  assert.equal(result.hasValidCitation, true);
+  assert.equal(result.citedSources[0].id, "S1");
+  assert.equal(result.cleanedText, "छुट्टी नीति [S1] में है।");
+  assert.equal(stripCitationMarkersForSpeech("Leave policy [source S1]."), "Leave policy.");
+});
+
 test("isRefusalOrClarification detects safe refusals", () => {
   assert.equal(
     isRefusalOrClarification("I could not find that in the documents."),

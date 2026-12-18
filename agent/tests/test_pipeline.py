@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from livekit.agents import inference, llm
 
 from db import ActiveAgentVersion
-from retrieval import RetrievalResult, SourceItem
+from retrieval import RetrievalResult, SourceItem, is_followup_cue, is_source_question
 from livekit.plugins import deepgram
 from pipeline import (
     GROUNDED_VOICE_INSTRUCTIONS,
@@ -326,6 +326,114 @@ async def test_no_retry_when_rewrite_unchanged(monkeypatch) -> None:
     )
 
     assert len(calls) == 1
+    assert not agent.last_turn_sources
+
+
+def test_source_question_and_followup_cue_detectors() -> None:
+    # Verbatim from the reported live transcript.
+    assert is_source_question("What is the source of the answer?")
+    assert is_source_question("Which document is that from?")
+    assert is_source_question("Where did you get that?")
+    assert is_source_question("Show me the sources")
+    assert not is_source_question("Tell me the leave policy")
+    assert not is_source_question("What I wanted to know is for a UG BTech student.")
+    assert not is_source_question("Which handbook applies to my batch?")
+
+    assert is_followup_cue("What I wanted to know is for a UG BTech student.")
+    assert is_followup_cue("And for the second semester?")
+    assert is_followup_cue("What about PG students?")
+    assert not is_followup_cue("What is the minimum CGPA required?")
+    assert not is_followup_cue("Tell me about the hostel mess menu")
+
+
+@pytest.mark.asyncio
+async def test_source_question_uses_previous_turn_sources(monkeypatch) -> None:
+    calls: list[str] = []
+
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        calls.append(query)
+        return _found_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig())
+    agent.last_turn_sources = [_source()]  # previous turn's cited source (UG Manual p15)
+    ctx = _FakeTurnCtx()
+    await agent.on_user_turn_completed(
+        ctx, SimpleNamespace(text_content="What is the source of the answer?")
+    )
+
+    assert calls == []  # answered from previous turn, no new lookup
+    joined = " ".join(c for _, c in ctx.messages)
+    assert "UG Manual" in joined and "page 15" in joined
+    assert agent.last_turn_sources == []  # reset; client already has the sources
+
+
+@pytest.mark.asyncio
+async def test_source_question_without_previous_sources(monkeypatch) -> None:
+    calls: list[str] = []
+
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        calls.append(query)
+        return _found_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig())
+    ctx = _FakeTurnCtx()
+    await agent.on_user_turn_completed(
+        ctx, SimpleNamespace(text_content="What is the source of the answer?")
+    )
+
+    assert calls == []
+    assert "no cited document source" in " ".join(c for _, c in ctx.messages)
+
+
+@pytest.mark.asyncio
+async def test_followup_contextual_retry_recovers(monkeypatch) -> None:
+    # Reported transcript: standalone clarification fails retrieval when the
+    # <=4-token prepend does not apply (this turn has 11 tokens).
+    calls: list[str] = []
+
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        calls.append(query)
+        return _empty_result() if len(calls) == 1 else _found_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig())
+    current = "What I wanted to know is for a UG BTech student."
+    agent._get_rewrite_llm = lambda: _FakeRewriteLLM(current)  # type: ignore[method-assign]
+    ctx = _FakeTurnCtx()
+    ctx.items = [
+        llm.ChatMessage(role="user", content=["Tell me the leave policy of IIT Bhilai."]),
+        llm.ChatMessage(role="user", content=[current]),
+    ]
+    await agent.on_user_turn_completed(ctx, SimpleNamespace(text_content=current))
+
+    assert len(calls) == 2
+    assert "leave policy" in calls[1].lower() and "UG BTech" in calls[1]
+    assert agent.last_turn_sources
+    assert "follows up the previous question" in " ".join(c for _, c in ctx.messages)
+
+
+@pytest.mark.asyncio
+async def test_no_contextual_retry_without_followup_cue(monkeypatch) -> None:
+    calls: list[str] = []
+
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        calls.append(query)
+        return _empty_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig())
+    current = "What is the hostel mess fee?"
+    agent._get_rewrite_llm = lambda: _FakeRewriteLLM(current)  # type: ignore[method-assign]
+    ctx = _FakeTurnCtx()
+    ctx.items = [
+        llm.ChatMessage(role="user", content=["Tell me the leave policy of IIT Bhilai."]),
+        llm.ChatMessage(role="user", content=[current]),
+    ]
+    await agent.on_user_turn_completed(ctx, SimpleNamespace(text_content=current))
+
+    assert len(calls) == 1  # unrelated new question: refusal path, no retry into old topic
     assert not agent.last_turn_sources
 
 

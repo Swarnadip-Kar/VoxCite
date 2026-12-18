@@ -13,7 +13,9 @@ export interface CitationParseResult {
 }
 
 const ZERO_WIDTH_RE = /[\u200B-\u200D\u2060\uFEFF]/g;
-const MARKER_GROUP_RE = /\[\s*(S\d+(?:\s*,\s*S\d+)*)\s*\]/g;
+// Also accepts translated/wordy variants from non-English replies
+// ("[स्रोत S1]", "[source S1]") so they parse as citations, not raw text.
+const MARKER_GROUP_RE = /\[\s*(?:[^\[\]\d]{0,24}?\s+)?(S\d+(?:\s*,\s*S\d+)*)\s*\]/g;
 
 function normalizeModelText(text: string): string {
   return text

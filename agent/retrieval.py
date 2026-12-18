@@ -15,7 +15,10 @@ from db import open_async_pg
 logger = logging.getLogger("voxcite.agent.retrieval")
 
 _ZERO_WIDTH_RE = re.compile(r"[\u200B-\u200D\u2060\uFEFF]")
-_MARKER_GROUP_RE = re.compile(r"\[\s*(S\d+(?:\s*,\s*S\d+)*)\s*\]")
+# Accepts plain [S1] plus translated/wordy variants the LLM produces in
+# non-English replies ("[स्रोत S1]", "[source S1]") so they still parse as
+# citations instead of leaking through as raw text / unverified answers.
+_MARKER_GROUP_RE = re.compile(r"\[\s*(?:[^\[\]\d]{0,24}?\s+)?(S\d+(?:\s*,\s*S\d+)*)\s*\]")
 
 
 def normalize_model_text(text: str) -> str:
@@ -105,6 +108,43 @@ _META_REQUEST_RE = re.compile(
 def is_meta_request(text: str) -> bool:
     """Spelling/pronunciation/repeat requests need no document lookup."""
     return bool(_META_REQUEST_RE.match(text.strip()))
+
+
+# "What is the source of the answer?" / "Which document is that from?" refer to
+# the PREVIOUS answer. Searching the question text itself finds nothing, and
+# the LLM (which never sees past passages) wrongly denies the source exists —
+# so the pipeline answers these from the previous turn's sources instead.
+_SOURCE_QUESTION_RE = re.compile(
+    r"(?:what|where|which)(?:\s+\w+){0,6}?\s+(?:source|citation|reference)\b"
+    r"|\b(?:source|citations?)\s+(?:of|for)\s+(?:that|this|the|your)\b"
+    r"|\bwhich\s+(?:document|manual|handbook|page|source)\s+"
+    r"(?:is\s+(?:that|this|it)\s+from|did\s+you\s+(?:get|use|find)|are\s+you\s+quoting)\b"
+    r"|\bwhere\s+did\s+you\s+(?:get|find|hear)\b"
+    r"|\bshow\s+(?:me\s+)?(?:the\s+)?sources?\b",
+    re.IGNORECASE,
+)
+
+
+def is_source_question(text: str) -> bool:
+    """Questions asking for the source/citation of the previous answer."""
+    return bool(_SOURCE_QUESTION_RE.search(text.strip()))
+
+
+# Clarifying follow-ups ("What I wanted to know is for a UG BTech student",
+# "And for the second semester?") only make sense with the previous question.
+# The <=4-token prepend alone misses longer clarifications, so a failed first
+# retrieval retries with prev+current when the turn carries a follow-up cue.
+_FOLLOWUP_CUE_RE = re.compile(
+    r"\b(?:that|this|those|these|same|also|too|wanted|want|meant|specifically|particularly)\b"
+    r"|^\s*(?:and|so|what about|how about)\b"
+    r"|\bfor\s+(?:a\s+|the\s+)?(?:ug|pg|btech|mtech|phd|bsc|msc)\b",
+    re.IGNORECASE,
+)
+
+
+def is_followup_cue(text: str) -> bool:
+    """True when the turn reads as a clarification/follow-up to a prior question."""
+    return bool(_FOLLOWUP_CUE_RE.search(text.strip()))
 
 
 @dataclass(frozen=True)

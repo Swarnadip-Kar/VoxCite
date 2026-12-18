@@ -108,6 +108,25 @@ def test_parse_citation_markers_drops_unsupplied() -> None:
     assert strip_citation_markers_for_speech(cleaned) == "Minimum CGPA is 4.5."
 
 
+def test_parse_citation_markers_translated_prefix() -> None:
+    # Hindi replies may translate the marker word ("[स्रोत S1]"); it must
+    # still parse as S1 and be stripped before speech.
+    supplied = [
+        SourceItem(
+            id="S1",
+            title="UG Manual",
+            page=22,
+            url="https://www.iitbhilai.ac.in/index.php?pid=ug_manual#page=22",
+            snippet="Leave rules",
+            content="Leave rules",
+        )
+    ]
+    cleaned, cited = parse_citation_markers("छुट्टी का नियम [स्रोत S1] में है।", supplied)
+    assert [s.id for s in cited] == ["S1"]
+    assert cleaned == "छुट्टी का नियम [S1] में है।"
+    assert strip_citation_markers_for_speech("छुट्टी [source S1] नियम।") == "छुट्टी नियम।"
+
+
 @pytest.mark.asyncio
 async def test_dlq_moves_bad_event_after_five_attempts() -> None:
     redis = InMemoryStreamRedis()

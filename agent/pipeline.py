@@ -25,8 +25,10 @@ from events import EventPublisher
 from retrieval import (
     SourceItem,
     format_sources_block,
+    is_followup_cue,
     is_meta_request,
     is_smalltalk,
+    is_source_question,
     normalize_institute_name,
     normalize_model_text,
     retrieve_sources,
@@ -397,6 +399,16 @@ _REWRITE_STOPWORDS = frozenset(
 )
 
 
+def _previous_user_text(turn_ctx: llm.ChatContext, query_text: str) -> str:
+    """Most recent earlier user text in this conversation (skips current message)."""
+    for item in reversed(turn_ctx.items):
+        if isinstance(item, llm.ChatMessage) and item.role == "user":
+            prev = (item.text_content or "").strip()
+            if prev and prev != query_text:
+                return prev
+    return ""
+
+
 def _shares_enough_tokens(original: str, rewritten: str) -> bool:
     """Reject hallucinated rewrites: must retain >=1/3 of the original content tokens.
 
@@ -511,6 +523,9 @@ class CampusVoiceAgent(Agent):
         new_message: llm.ChatMessage,
     ) -> None:
         raw_text = (new_message.text_content or "").strip()
+        # Snapshot before reset: "what is the source of that answer?" turns
+        # are answered from the PREVIOUS turn's sources, never by searching.
+        prev_turn_sources = list(self.last_turn_sources)
         self.last_turn_sources = []
         self.last_retrieval_ms = None
         self.last_db_available = True
@@ -564,10 +579,38 @@ class CampusVoiceAgent(Agent):
                 content=(
                     f"The student is speaking {self._config.reply_language}. "
                     f"Reply entirely in {_reply_style(self._config.reply_language)}. "
+                    "Citation markers like [S1] must be copied exactly as written, never translated "
+                    "or reworded, even when replying in another script. "
                     "Write numbers and dates as words, not digits. "
                     "Keep spoken answers under three short sentences."
                 ),
             )
+
+        if is_source_question(query_text):
+            if prev_turn_sources:
+                listing = "; ".join(
+                    f"{s.id} ({s.title}" + (f", page {s.page}" if s.page else "") + ")"
+                    for s in prev_turn_sources
+                )
+                turn_ctx.add_message(
+                    role="system",
+                    content=(
+                        "The student is asking for the source of your previous answer. "
+                        f"That answer was based on these sources: {listing}. "
+                        "Name the document and page (or webpage) in one short sentence. "
+                        "Do not invent other sources."
+                    ),
+                )
+            else:
+                turn_ctx.add_message(
+                    role="system",
+                    content=(
+                        "The student is asking for the source of your previous answer, but that "
+                        "answer had no cited document source in this conversation. Say so honestly "
+                        "in one short sentence and offer a help request for the official document."
+                    ),
+                )
+            return
 
         if is_smalltalk(query_text) or is_meta_request(query_text):
             turn_ctx.add_message(
@@ -581,12 +624,9 @@ class CampusVoiceAgent(Agent):
         # agent does not contradict itself by searching the fragment alone.
         search_query = query_text
         if len(query_text.split()) <= 4:
-            for item in reversed(turn_ctx.items):
-                if isinstance(item, llm.ChatMessage) and item.role == "user":
-                    prev = (item.text_content or "").strip()
-                    if prev and prev != query_text:  # skip the current message itself
-                        search_query = f"{prev} {query_text}"
-                        break
+            prev = _previous_user_text(turn_ctx, query_text)
+            if prev:
+                search_query = f"{prev} {query_text}"
 
         search_text = strip_institute_for_search(search_query)
         retrieval_task = asyncio.create_task(
@@ -653,6 +693,35 @@ class CampusVoiceAgent(Agent):
                         content=(
                             f"Speech recognition may have garbled the question. The student most "
                             f"likely asked: \"{rewritten}\". Answer that question."
+                        ),
+                    )
+
+        if not result.sources and is_followup_cue(query_text):
+            # Clarifying follow-ups longer than 4 tokens ("What I wanted to
+            # know is for a UG BTech student") fail standalone retrieval.
+            # One failure-path retry with previous question + clarification.
+            prev_q = _previous_user_text(turn_ctx, query_text)
+            if prev_q:
+                retry = await retrieve_sources(
+                    strip_institute_for_search(f"{prev_q} {query_text}"),
+                    top_k=self._config.retrieval_top_k,
+                    candidate_k=self._config.retrieval_candidate_k,
+                    min_cosine_similarity=self._config.min_cosine_similarity,
+                    embedding_model=self._config.embedding_model,
+                    embedding_dim=self._config.embedding_dim,
+                )
+                if retry.sources:
+                    logger.info("Follow-up contextual retry recovered sources for: %r", query_text)
+                    result = retry
+                    self.last_turn_sources = result.sources
+                    self.last_retrieval_ms = round(result.elapsed_ms, 1)
+                    self.last_db_available = retry.db_available
+                    turn_ctx.add_message(
+                        role="system",
+                        content=(
+                            "This turn clarifies or follows up the previous question. Answer the "
+                            "combined question (previous question plus this clarification) using "
+                            "only the sources below."
                         ),
                     )
 
