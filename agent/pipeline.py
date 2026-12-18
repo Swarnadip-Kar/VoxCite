@@ -74,6 +74,26 @@ DEFAULT_KEYTERMS: tuple[str, ...] = (
 # Only valid with language="multi"; ignored otherwise (see build_stt).
 DEFAULT_LANGUAGE_HINTS: tuple[str, ...] = ("en-IN", "hi")
 
+# User-selectable spoken-language choices (web UI switch -> job metadata).
+# Values map to (Deepgram language, language_hints). Monolingual codes are
+# Nova-3 supported languages; "auto" keeps multilingual + hint biasing.
+STT_LANGUAGE_CHOICES: dict[str, tuple[str, tuple[str, ...]]] = {
+    "auto": ("multi", DEFAULT_LANGUAGE_HINTS),
+    "en-IN": ("en-IN", ()),
+    "hi": ("hi", ()),
+    "bn": ("bn", ()),
+    "ta": ("ta", ()),
+    "te": ("te", ()),
+    "mr": ("mr", ()),
+}
+
+
+def stt_settings_for_choice(choice: object) -> tuple[str, tuple[str, ...]] | None:
+    """Resolve a user language choice to STT settings; None = keep server defaults."""
+    if not isinstance(choice, str):
+        return None
+    return STT_LANGUAGE_CHOICES.get(choice.strip())
+
 _OPEN_BRACKETS = ("[", "\u3010", "\uff3b")
 _CLOSE_BRACKETS = ("]", "\u3011", "\uff3d")
 

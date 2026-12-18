@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 import json
 import logging
 from pathlib import Path
@@ -19,6 +20,7 @@ from pipeline import (
     AgentConfig,
     CampusVoiceAgent,
     create_agent_session,
+    stt_settings_for_choice,
 )
 from redis_client import UpstashRedisClient
 from retrieval import is_refusal_or_clarification, parse_citation_markers
@@ -83,6 +85,21 @@ async def entrypoint(ctx: JobContext) -> None:
     # Load and pin active agent version for the whole session (§6 step 5)
     active_version = await load_active_agent_version(slug, redis_client=redis_client)
     session_config = base_config.with_agent_version(active_version)
+
+    # Per-user spoken-language choice (web switch) overrides DB/env STT settings.
+    lang_settings = stt_settings_for_choice(metadata.get("stt_language"))
+    if lang_settings is not None:
+        session_config = replace(
+            session_config,
+            stt_language=lang_settings[0],
+            stt_language_hints=lang_settings[1],
+        )
+        logger.info(
+            "STT language from user choice %r -> language=%s hints=%s",
+            metadata.get("stt_language"),
+            lang_settings[0],
+            lang_settings[1],
+        )
     agent_version_id = (
         active_version.agent_version_id if active_version else DEFAULT_AGENT_VERSION_ID
     )

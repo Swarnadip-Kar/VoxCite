@@ -14,6 +14,7 @@ from pipeline import (
     CampusVoiceAgent,
     build_stt,
     build_turn_handling,
+    stt_settings_for_choice,
 )
 
 
@@ -109,6 +110,16 @@ def test_build_stt_omits_hints_for_pinned_language(monkeypatch) -> None:
     monkeypatch.setenv("DEEPGRAM_API_KEY", "dummy-for-test")
     opts = build_stt(AgentConfig(stt_language="en-IN"))._opts
     assert not opts.language_hint
+
+
+def test_stt_language_choices() -> None:
+    assert stt_settings_for_choice("auto") == ("multi", ("en-IN", "hi"))
+    assert stt_settings_for_choice("en-IN") == ("en-IN", ())
+    assert stt_settings_for_choice("hi") == ("hi", ())
+    assert stt_settings_for_choice("bn") == ("bn", ())
+    assert stt_settings_for_choice("xx") is None
+    assert stt_settings_for_choice(None) is None
+    assert stt_settings_for_choice(123) is None
 
 
 def test_prompt_handles_garbled_sentences() -> None:
