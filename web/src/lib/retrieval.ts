@@ -1,0 +1,105 @@
+import { getPool, hasDatabaseUrl } from "./db";
+import { embedQuery } from "./embeddings";
+import { buildSourceUrl, SourceItem } from "./citations";
+
+export interface RetrievedSource extends SourceItem {
+  content: string;
+  cosineSimilarity: number | null;
+  rrfScore: number;
+}
+
+export interface RetrievalOutcome {
+  sources: RetrievedSource[];
+  dbAvailable: boolean;
+  usedVectorSearch: boolean;
+}
+
+interface SearchChunkRow {
+  chunk_id: string;
+  document_id: string;
+  title: string;
+  official_url: string;
+  doc_type: string | null;
+  applies_to: string | null;
+  academic_year: string | null;
+  page: number | null;
+  heading: string | null;
+  content: string;
+  cosine_similarity: number | null;
+  fts_rank: number | null;
+  rrf_score: number;
+}
+
+function makeSnippet(content: string): string {
+  const withoutPrefix = content.replace(/^\[[^\]]+\]\s*/, "").trim();
+  if (withoutPrefix.length <= 240) {
+    return withoutPrefix;
+  }
+  return `${withoutPrefix.slice(0, 237).trimEnd()}...`;
+}
+
+export async function retrieveSources(
+  queryText: string,
+  batch?: string | null,
+): Promise<RetrievalOutcome> {
+  if (!hasDatabaseUrl()) {
+    return { sources: [], dbAvailable: false, usedVectorSearch: false };
+  }
+
+  const topK = Number.parseInt(process.env.RETRIEVAL_TOP_K || "3", 10) || 3;
+  const candidateK = Number.parseInt(process.env.RETRIEVAL_CANDIDATE_K || "20", 10) || 20;
+  const minCosine = Number.parseFloat(process.env.MIN_COSINE_SIMILARITY || "0.35");
+
+  const vector = await embedQuery(queryText);
+  const vectorParam = vector ? `[${vector.join(",")}]` : null;
+
+  try {
+    const pool = getPool();
+    const res = await pool.query<SearchChunkRow>(
+      "select * from search_chunks($1, $2::vector, $3, $4, $5)",
+      [queryText, vectorParam, batch?.trim() || null, topK, candidateK],
+    );
+
+    const rows = res.rows;
+    if (rows.length === 0) {
+      return { sources: [], dbAvailable: true, usedVectorSearch: vector !== null };
+    }
+
+    if (vector !== null) {
+      const bestCosine = Math.max(
+        ...rows.map((r) => (typeof r.cosine_similarity === "number" ? r.cosine_similarity : -1)),
+      );
+      if (bestCosine < minCosine) {
+        return { sources: [], dbAvailable: true, usedVectorSearch: true };
+      }
+    }
+
+    const sources: RetrievedSource[] = rows.map((row, idx) => ({
+      id: `S${idx + 1}`,
+      title: row.title,
+      page: row.page,
+      url: buildSourceUrl(row.official_url, row.page),
+      snippet: makeSnippet(row.content),
+      content: row.content,
+      cosineSimilarity: row.cosine_similarity,
+      rrfScore: row.rrf_score,
+    }));
+
+    return {
+      sources,
+      dbAvailable: true,
+      usedVectorSearch: vector !== null,
+    };
+  } catch {
+    return { sources: [], dbAvailable: false, usedVectorSearch: vector !== null };
+  }
+}
+
+export function formatSourcesPromptBlock(sources: RetrievedSource[]): string {
+  return sources
+    .map((s) => {
+      const pageLabel = s.page !== null ? `page ${s.page}` : "webpage";
+      return `[${s.id}] (${s.title}, ${pageLabel})\n${s.content}`;
+    })
+    .join("\n\n---\n\n");
+}

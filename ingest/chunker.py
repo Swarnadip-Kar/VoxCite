@@ -1,0 +1,208 @@
+from __future__ import annotations
+
+import io
+import re
+from dataclasses import dataclass
+from typing import Literal
+
+from bs4 import BeautifulSoup
+import pdfplumber
+
+DocFormat = Literal["pdf", "html"]
+
+LOW_TEXT_CHAR_THRESHOLD = 40
+_HEADING_RE = re.compile(
+    r"^(?:\d+(?:\.\d+){0,3}\s+[A-Z0-9].{2,80}|[A-Z][A-Z0-9\s,&/-]{3,70})$"
+)
+
+
+@dataclass(frozen=True)
+class ExtractedPage:
+    page: int | None
+    heading: str | None
+    text: str
+    has_table: bool = False
+    needs_ocr: bool = False
+
+
+@dataclass(frozen=True)
+class ChunkRecord:
+    page: int | None
+    heading: str | None
+    content: str
+    token_count: int
+
+
+def detect_doc_format(content_type: str | None, payload: bytes) -> DocFormat:
+    """Detect PDF vs HTML from file signature first, then Content-Type header."""
+    stripped = payload.lstrip()
+    if payload.startswith(b"%PDF-") or b"%PDF-" in payload[:64]:
+        return "pdf"
+    if content_type and "application/pdf" in content_type.lower():
+        return "pdf"
+    if stripped.startswith(b"<") or (content_type and "text/html" in content_type.lower()):
+        return "html"
+    raise ValueError(f"Unsupported document format (Content-Type={content_type!r})")
+
+
+def format_table_markdown(rows: list[list[str | None]]) -> str:
+    """Format an extracted PDF table as Markdown with header row."""
+    cleaned_rows: list[list[str]] = []
+    for row in rows:
+        cells = [re.sub(r"\s+", " ", (cell or "")).strip().replace("|", "\\|") for cell in row]
+        if any(cells):
+            cleaned_rows.append(cells)
+
+    if not cleaned_rows:
+        return ""
+
+    width = max(len(r) for r in cleaned_rows)
+    padded = [r + [""] * (width - len(r)) for r in cleaned_rows]
+    header = padded[0]
+    sep = ["---"] * width
+    lines = [
+        "| " + " | ".join(header) + " |",
+        "| " + " | ".join(sep) + " |",
+    ]
+    for row in padded[1:]:
+        lines.append("| " + " | ".join(row) + " |")
+    return "\n".join(lines)
+
+
+def _infer_heading(text: str, previous_heading: str | None) -> str | None:
+    for raw_line in text.splitlines():
+        line = re.sub(r"\s+", " ", raw_line).strip()
+        if not line or len(line) < 4:
+            continue
+        if _HEADING_RE.match(line):
+            return line[:120]
+    return previous_heading
+
+
+def extract_pdf_pages(payload: bytes) -> list[ExtractedPage]:
+    """Extract 1-based page text and Markdown tables from a PDF."""
+    pages: list[ExtractedPage] = []
+    last_heading: str | None = None
+
+    with pdfplumber.open(io.BytesIO(payload)) as pdf:
+        for idx, page_obj in enumerate(pdf.pages, start=1):
+            raw_text = (page_obj.extract_text() or "").strip()
+            tables = page_obj.extract_tables() or []
+            md_tables = [
+                md for t in tables if (md := format_table_markdown(t))
+            ]
+            has_table = len(md_tables) > 0
+
+            combined_parts: list[str] = []
+            if raw_text:
+                combined_parts.append(raw_text)
+            if md_tables:
+                combined_parts.append("\n\n".join(md_tables))
+            combined = "\n\n".join(combined_parts).strip()
+
+            needs_ocr = len(raw_text) < LOW_TEXT_CHAR_THRESHOLD and not has_table
+            heading = _infer_heading(raw_text, last_heading)
+            last_heading = heading
+
+            pages.append(
+                ExtractedPage(
+                    page=idx,
+                    heading=heading,
+                    text=combined,
+                    has_table=has_table,
+                    needs_ocr=needs_ocr,
+                )
+            )
+
+    return pages
+
+
+def extract_html_pages(html_text: str) -> list[ExtractedPage]:
+    """Extract readable text from an HTML page without a PDF page number."""
+    soup = BeautifulSoup(html_text, "html.parser")
+    for tag in soup(["script", "style", "noscript", "nav", "footer", "header"]):
+        tag.decompose()
+
+    main = (
+        soup.find("main")
+        or soup.find("div", id="content")
+        or soup.find("article")
+        or soup.body
+        or soup
+    )
+    heading_el = main.find(["h1", "h2"]) if main else None
+    heading = heading_el.get_text(" ", strip=True)[:120] if heading_el else None
+
+    raw_text = main.get_text("\n", strip=True) if main else ""
+    lines = [re.sub(r"\s+", " ", ln).strip() for ln in raw_text.splitlines()]
+    cleaned = "\n".join(ln for ln in lines if ln)
+
+    return [
+        ExtractedPage(
+            page=None,
+            heading=heading,
+            text=cleaned,
+            has_table=False,
+            needs_ocr=False,
+        )
+    ]
+
+
+def estimate_tokens(text: str) -> list[str]:
+    """Split text into approximate token units (~words/punctuation) for deterministic chunking."""
+    return re.findall(r"\S+", text)
+
+
+def chunk_pages(
+    title: str,
+    pages: list[ExtractedPage],
+    *,
+    max_tokens: int = 350,
+    overlap_tokens: int = 50,
+) -> list[ChunkRecord]:
+    """Chunk extracted pages into ~350-token slices with 50-token overlap, never crossing a page."""
+    if overlap_tokens >= max_tokens:
+        raise ValueError("overlap_tokens must be smaller than max_tokens")
+
+    chunks: list[ChunkRecord] = []
+    for page_item in pages:
+        body = page_item.text.strip()
+        if not body:
+            continue
+
+        prefix = f"[{title} | {page_item.heading}]" if page_item.heading else f"[{title}]"
+        prefix_tokens = estimate_tokens(prefix)
+        budget = max(80, max_tokens - len(prefix_tokens))
+        step = max(20, budget - overlap_tokens)
+
+        words = estimate_tokens(body)
+        if len(words) <= budget:
+            full_text = f"{prefix}\n{' '.join(words)}"
+            chunks.append(
+                ChunkRecord(
+                    page=page_item.page,
+                    heading=page_item.heading,
+                    content=full_text,
+                    token_count=len(prefix_tokens) + len(words),
+                )
+            )
+            continue
+
+        start = 0
+        while start < len(words):
+            end = min(len(words), start + budget)
+            slice_words = words[start:end]
+            full_text = f"{prefix}\n{' '.join(slice_words)}"
+            chunks.append(
+                ChunkRecord(
+                    page=page_item.page,
+                    heading=page_item.heading,
+                    content=full_text,
+                    token_count=len(prefix_tokens) + len(slice_words),
+                )
+            )
+            if end >= len(words):
+                break
+            start += step
+
+    return chunks

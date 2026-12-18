@@ -1,0 +1,283 @@
+from __future__ import annotations
+
+import logging
+import os
+import re
+import time
+from dataclasses import dataclass
+
+import aiohttp
+
+from db import open_async_pg
+
+logger = logging.getLogger("voxcite.agent.retrieval")
+
+_ZERO_WIDTH_RE = re.compile(r"[\u200B-\u200D\u2060\uFEFF]")
+_MARKER_GROUP_RE = re.compile(r"\[\s*(S\d+(?:\s*,\s*S\d+)*)\s*\]")
+
+
+def normalize_model_text(text: str) -> str:
+    text = _ZERO_WIDTH_RE.sub("", text)
+    return (
+        text.replace("\u00a0", " ")
+        .replace("\u202f", " ")
+        .replace("\u3010", "[")
+        .replace("\u3011", "]")
+        .replace("\uff3b", "[")
+        .replace("\uff3d", "]")
+    )
+
+
+@dataclass(frozen=True)
+class SourceItem:
+    id: str
+    title: str
+    page: int | None
+    url: str
+    snippet: str
+    content: str
+    cosine_similarity: float | None = None
+    rrf_score: float = 0.0
+
+    def to_client_dict(self) -> dict[str, object]:
+        return {
+            "id": self.id,
+            "title": self.title,
+            "page": self.page,
+            "url": self.url,
+            "snippet": self.snippet,
+        }
+
+
+@dataclass(frozen=True)
+class RetrievalResult:
+    sources: list[SourceItem]
+    db_available: bool
+    used_vector_search: bool
+    elapsed_ms: float
+
+
+def build_source_url(official_url: str, page: int | None) -> str:
+    if page is not None and page > 0:
+        return f"{official_url}#page={page}"
+    return official_url
+
+
+def make_snippet(content: str, max_chars: int = 240) -> str:
+    stripped = re.sub(r"^\[[^\]]+\]\s*", "", content).strip()
+    if len(stripped) <= max_chars:
+        return stripped
+    return stripped[: max_chars - 3].rstrip() + "..."
+
+
+def format_sources_block(sources: list[SourceItem]) -> str:
+    blocks: list[str] = []
+    for src in sources:
+        page_label = f"page {src.page}" if src.page is not None else "webpage"
+        blocks.append(f"[{src.id}] ({src.title}, {page_label})\n{src.content}")
+    return "\n\n---\n\n".join(blocks)
+
+
+def parse_citation_markers(
+    answer_text: str,
+    supplied_sources: list[SourceItem],
+) -> tuple[str, list[SourceItem]]:
+    """Keep only supplied [S#] markers and return deduplicated cited sources in order."""
+    by_id = {s.id: s for s in supplied_sources}
+    seen: set[str] = set()
+    cited: list[SourceItem] = []
+
+    def _replace(match: re.Match[str]) -> str:
+        inner = match.group(1)
+        kept: list[str] = []
+        for raw_id in inner.split(","):
+            sid = raw_id.strip()
+            src = by_id.get(sid)
+            if src is None:
+                continue
+            if sid not in seen:
+                seen.add(sid)
+                cited.append(src)
+            kept.append(f"[{sid}]")
+        return " ".join(kept)
+
+    cleaned = _MARKER_GROUP_RE.sub(_replace, normalize_model_text(answer_text))
+    cleaned = re.sub(r"\s+([.,;!?])", r"\1", cleaned)
+    cleaned = re.sub(r"[ \t]{2,}", " ", cleaned).strip()
+    return cleaned, cited
+
+
+def strip_citation_markers_for_speech(text: str) -> str:
+    """Remove [S1]..[S9] markers (including spaced/grouped variants) before TTS."""
+    cleaned = _MARKER_GROUP_RE.sub("", normalize_model_text(text))
+    cleaned = re.sub(r"\s+([.,;!?])", r"\1", cleaned)
+    cleaned = re.sub(r"\s{2,}", " ", cleaned)
+    return cleaned
+
+
+def is_refusal_or_clarification(text: str) -> bool:
+    lower = text.lower()
+    return any(
+        phrase in lower
+        for phrase in (
+            "could not find",
+            "couldn't find",
+            "not found in",
+            "do not have",
+            "don't have",
+            "can't look that up",
+            "cannot look that up",
+            "admission batch",
+            "academic year",
+            "which batch",
+            "help request",
+            "academic office",
+            "unofficial ai",
+            "how can i help",
+        )
+    )
+
+
+async def embed_query_async(
+    query_text: str,
+    *,
+    http_session: aiohttp.ClientSession | None = None,
+    api_key: str | None = None,
+    model: str | None = None,
+    dim: int = 768,
+    timeout_s: float = 3.5,
+) -> list[float] | None:
+    resolved_key = (api_key if api_key is not None else os.getenv("GOOGLE_API_KEY", "")).strip()
+    if not resolved_key or not query_text.strip():
+        return None
+
+    resolved_model = (model or os.getenv("EMBEDDING_MODEL", "gemini-embedding-2")).strip()
+    resolved_model = resolved_model.removeprefix("models/")
+    url = (
+        f"https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{resolved_model}:embedContent?key={resolved_key}"
+    )
+    payload = {
+        "model": f"models/{resolved_model}",
+        "content": {"parts": [{"text": query_text}]},
+        "taskType": "RETRIEVAL_QUERY",
+        "outputDimensionality": dim,
+    }
+
+    owns_session = http_session is None or http_session.closed
+    session = http_session if not owns_session else aiohttp.ClientSession()
+    try:
+        async with session.post(
+            url,
+            json=payload,
+            timeout=aiohttp.ClientTimeout(total=timeout_s),
+        ) as resp:
+            if resp.status != 200:
+                logger.warning("Gemini query embedding failed with HTTP %s", resp.status)
+                return None
+            data = await resp.json()
+            values = (data.get("embedding") or {}).get("values")
+            if isinstance(values, list) and len(values) == dim:
+                return [float(v) for v in values]
+            return None
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Gemini query embedding failed, falling back to FTS: %s", exc)
+        return None
+    finally:
+        if owns_session:
+            await session.close()
+
+
+async def retrieve_sources(
+    query_text: str,
+    *,
+    batch: str | None = None,
+    dsn: str | None = None,
+    top_k: int = 3,
+    candidate_k: int = 20,
+    min_cosine_similarity: float = 0.35,
+    embedding_model: str = "gemini-embedding-2",
+    embedding_dim: int = 768,
+    http_session: aiohttp.ClientSession | None = None,
+) -> RetrievalResult:
+    """Run hybrid pgvector + Postgres FTS search via shared search_chunks() SQL function."""
+    started = time.perf_counter()
+    resolved_dsn = (dsn if dsn is not None else os.getenv("DATABASE_URL", "")).strip()
+    if not resolved_dsn:
+        return RetrievalResult(
+            sources=[],
+            db_available=False,
+            used_vector_search=False,
+            elapsed_ms=(time.perf_counter() - started) * 1000.0,
+        )
+
+    vector = await embed_query_async(
+        query_text,
+        http_session=http_session,
+        model=embedding_model,
+        dim=embedding_dim,
+    )
+    vec_literal = "[" + ",".join(f"{v:.8f}" for v in vector) + "]" if vector else None
+
+    try:
+        async with await open_async_pg(resolved_dsn) as conn:
+            async with conn.cursor() as cur:
+                await cur.execute(
+                    "select * from search_chunks(%s, %s::vector, %s, %s, %s)",
+                    (query_text, vec_literal, batch, top_k, candidate_k),
+                )
+                rows = await cur.fetchall()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Postgres retrieval unavailable: %s", exc)
+        return RetrievalResult(
+            sources=[],
+            db_available=False,
+            used_vector_search=vector is not None,
+            elapsed_ms=(time.perf_counter() - started) * 1000.0,
+        )
+
+    if not rows:
+        return RetrievalResult(
+            sources=[],
+            db_available=True,
+            used_vector_search=vector is not None,
+            elapsed_ms=(time.perf_counter() - started) * 1000.0,
+        )
+
+    if vector is not None:
+        best_cos = max((float(r[10]) for r in rows if r[10] is not None), default=-1.0)
+        if best_cos < min_cosine_similarity:
+            return RetrievalResult(
+                sources=[],
+                db_available=True,
+                used_vector_search=True,
+                elapsed_ms=(time.perf_counter() - started) * 1000.0,
+            )
+
+    sources: list[SourceItem] = []
+    for idx, row in enumerate(rows, start=1):
+        title = str(row[2])
+        official_url = str(row[3])
+        page = int(row[7]) if row[7] is not None else None
+        content = str(row[9])
+        cos_sim = float(row[10]) if row[10] is not None else None
+        rrf_score = float(row[12]) if row[12] is not None else 0.0
+        sources.append(
+            SourceItem(
+                id=f"S{idx}",
+                title=title,
+                page=page,
+                url=build_source_url(official_url, page),
+                snippet=make_snippet(content),
+                content=content,
+                cosine_similarity=cos_sim,
+                rrf_score=rrf_score,
+            )
+        )
+
+    return RetrievalResult(
+        sources=sources,
+        db_available=True,
+        used_vector_search=vector is not None,
+        elapsed_ms=(time.perf_counter() - started) * 1000.0,
+    )

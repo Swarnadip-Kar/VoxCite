@@ -1,0 +1,61 @@
+# Architecture & Documentation Decisions (`voxcite`)
+
+Recorded: 16 December 2026
+
+This file tracks where current official provider documentation differs from (or clarifies) the original design doc (`Design Doc IIT Bhilai Academic Voice Agent (Web).md`), along with implementation choices made during build milestones.
+
+---
+
+## 1. Discrepancies & Clarifications from Official Docs (Checked 16 Dec 2026)
+
+### 1.1 LiveKit Agents Python SDK (`livekit-agents == 1.9.3`)
+- **Turn handling & interruption options moved into `TurnHandlingOptions`:**
+  Top-level `AgentSession` keyword arguments (`turn_detection`, `false_interruption_timeout`, `resume_false_interruption`, `preemptive_generation`) are consolidated under `TurnHandlingOptions` (`turn_handling=...`).
+- **`preemptive_generation` is ON by default:**
+  In `livekit-agents==1.9.3`, `PreemptiveGenerationOptions.enabled` defaults to `True`. Per Design Doc §7 ("off at first, because discarded drafts waste tokens"), we explicitly pass `preemptive_generation={"enabled": False}`.
+- **`livekit.plugins.turn_detector` is deprecated in favor of `livekit.agents.inference.TurnDetector`:**
+  Importing `livekit.plugins.turn_detector` emits a `DeprecationWarning`. `livekit.agents.inference.TurnDetector(local_fallback=True)` automatically uses LiveKit Inference `v1` in hosted/dev mode (at no extra credit cost on LiveKit Cloud) and degrades/falls back to local `v1-mini` (~450 MB RSS) if cloud inference is unavailable or credentials are missing. We also allow overriding via `TURN_DETECTOR_VERSION` (`auto`, `v1`, `v1-mini`).
+- **Worker entrypoint pattern:**
+  `livekit-agents==1.9.3` uses `server = AgentServer()` and `@server.rtc_session(agent_name=...)` with `cli.run_app(server)`.
+
+### 1.2 LiveKit Token Dispatch & Client SDK
+- **Explicit agent dispatch in JWT (`@livekit/protocol` & `AccessToken.roomConfig`):**
+  In `livekit-server-sdk`, the token property is `at.roomConfig` (not `roomConfiguration`, which appears in some older/unofficial guides), taking `RoomConfiguration` and `RoomAgentDispatch` from `@livekit/protocol`. Per LiveKit docs, `roomConfig` on a token only takes effect **when the room is first created**; if a room already exists, it is ignored. Therefore `/api/session` generates a unique `roomName` per session (`vox-${callId}`).
+- **LiveKit CLI (`lk`) requirement:**
+  `lk` is not pre-installed on this machine. Deploying `/agent` to LiveKit Cloud (`lk cloud auth`, `lk agent create --region ap-south`) requires installing `livekit-cli` (e.g. `brew install livekit-cli`).
+
+### 1.3 Deepgram STT & TTS
+- **Aura-2 model identifier format:**
+  Design Doc §3 names "Deepgram Aura-2, streaming, English" without a voice ID. Deepgram's API requires the full `[modelname]-[voicename]-[language]` format, e.g. `aura-2-thalia-en` (configurable via `TTS_MODEL`).
+- **Nova-3 multilingual code-switching:**
+  Confirmed: `model="nova-3"` with `language="multi"` supports code-switching across 10 languages including Hindi and English (Hinglish).
+- **$200 free credit:**
+  Confirmed: Deepgram provides $200 in Pay-As-You-Go credits with no card required and no expiration.
+
+### 1.4 Groq Models & Free-Tier Limits
+- **Llama 3.1 8B / 3.3 70B free-tier retirement:**
+  Confirmed: Groq decommissioned `llama-3.1-8b-instant` and `llama-3.3-70b-versatile` for free and developer tiers on 16 August 2026. Active models include `openai/gpt-oss-120b` and `openai/gpt-oss-20b`.
+- **Groq free-tier rate limits vary / lower than doc estimate:**
+  Design Doc §4 assumes `30 RPM, 1,000 RPD, 8,000 TPM, 200,000 TPD` per `gpt-oss` model. Current Groq documentation shows `10 RPM / 100 RPD` for `openai/gpt-oss-120b` in some free-tier tables and `30 RPM / 1,000 RPD` in others. Do not assume 30 RPM / 1,000 RPD without verifying `console.groq.com -> Settings -> Limits`; handle HTTP 429 and fallback models gracefully.
+
+### 1.5 Gemini Embeddings (for M2)
+- **Stable model ID & auto-normalization:**
+  `gemini-embedding-2-preview` is deprecated and routes to `gemini-embedding-2`. Output dimensions of `768` (via MRL `output_dimensionality=768`) are **automatically normalized** by the API, so manual L2 post-normalization is not required.
+
+### 1.6 Neon & Upstash Free-Tier Quotas (for M2/M4/M5)
+- **Neon:** 100 CU-hours/month, **1 GB** storage per project, auto-suspends after 5 idle minutes.
+- **Upstash Redis:** **500,000 commands/month**, **250 MB** storage.
+
+### 1.7 Unclear / Underspecified Items for Later Milestones
+1. **30-day transcript deletion (§13):** No retention cleanup job or endpoint is defined in §10–§12 (address in M4/M6).
+2. **Admin login route (§12 vs §13):** §13 specifies signed HTTP-only cookie admin login, but §12 omits `/api/admin/login` and `/api/admin/logout` (address in M6).
+3. **Document applicability & source verification (§8, §17):** Official PDF links, batch applicability, and 6-month internship rules require human confirmation before M2 ingestion.
+
+---
+
+## 2. Project Naming & Structure
+- Project directory and package name: **`voxcite`** (neutral name suitable for public GitHub hosting without naming the institute in the repo/package name).
+- **PDF Extraction Library (`pdfplumber` vs PyMuPDF):**
+  Design Doc §3 notes PyMuPDF is AGPL-licensed and suggests `pdfplumber` if AGPL does not suit the repository. We use MIT-licensed `pdfplumber` in `/ingest`, plus `truststore` so Python uses the OS certificate store for institutional TLS chains (e.g., `www.iitbhilai.ac.in`).
+- **Database Client (`/web`):**
+  Uses `pg` (`node-postgres`) with a small singleton pool (`max: 3`, no keep-alive pings) so `/web` works identically against Neon Postgres (`sslmode=require`) or any standard pgvector Postgres instance.

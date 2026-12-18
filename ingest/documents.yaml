@@ -1,0 +1,32 @@
+# Official academic sources manifest (Design Doc §8)
+# Operators should review/confirm applies_to and academic_year before wide release.
+documents:
+  - title: UG Manual
+    url: https://www.iitbhilai.ac.in/index.php?pid=ug_manual
+    applies_to: unconfirmed
+    academic_year: unconfirmed
+    type: regulation
+
+  - title: Students' Handbook (July 2023)
+    url: https://www.iitbhilai.ac.in/index.php?pid=aca_handbook_pdf
+    applies_to: "up to 2022-23 Winter"
+    academic_year: "2023-24"
+    type: handbook
+
+  - title: Academic Calendar 2026-27 Monsoon
+    url: https://www.iitbhilai.ac.in/index.php?pid=acad_course_2026_27M
+    applies_to: all
+    academic_year: "2026-27"
+    type: calendar
+
+  - title: Academic Calendar 2026-27 Winter & Summer
+    url: https://www.iitbhilai.ac.in/index.php?pid=acad_course_2026_27W
+    applies_to: all
+    academic_year: "2026-27"
+    type: calendar
+
+  - title: CCPS Placement & Internship Page
+    url: https://www.iitbhilai.ac.in/index.php?pid=placement
+    applies_to: all
+    academic_year: current
+    type: webpage
