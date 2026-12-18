@@ -98,12 +98,16 @@ def ingest_manifest(
     reports: list[DocReport] = []
 
     conn: psycopg.Connection | None = None
+    conn_kwargs: dict = {}
     if not dry_run:
         if not dsn:
             raise RuntimeError("DATABASE_URL is required unless --dry-run is set.")
         hostaddr = resolve_hostaddr_if_needed(dsn)
         conn_kwargs = {"hostaddr": hostaddr} if hostaddr else {}
         conn = psycopg.connect(dsn, autocommit=False, **conn_kwargs)
+
+    def _connect() -> psycopg.Connection:
+        return psycopg.connect(dsn, autocommit=False, **conn_kwargs)
 
     try:
         for entry in entries:
@@ -118,6 +122,8 @@ def ingest_manifest(
                 sha256 = hashlib.sha256(payload).hexdigest()
                 fmt = detect_doc_format(content_type, payload)
 
+                if not dry_run and conn is None:
+                    conn = _connect()
                 if conn is not None:
                     with conn.cursor() as cur:
                         cur.execute(
@@ -145,6 +151,11 @@ def ingest_manifest(
 
                 if conn is not None:
                     vectors = embed_texts([c.content for c in chunks]) if chunks else []
+                    # Neon suspends idle compute (~5 min) and drops the
+                    # connection during long fetch/embed phases; reopen so the
+                    # write transaction runs on a live connection.
+                    if conn.closed:
+                        conn = _connect()
                     doc_id = str(uuid.uuid4())
                     fetched_at = datetime.now(timezone.utc)
 
@@ -223,7 +234,15 @@ def ingest_manifest(
                 )
             except Exception as exc:  # noqa: BLE001
                 if conn is not None:
-                    conn.rollback()
+                    try:
+                        conn.rollback()
+                    except Exception:  # noqa: BLE001 - connection may already be lost
+                        pass
+                    try:
+                        conn.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+                    conn = None
                 reports.append(
                     DocReport(
                         title=title,

@@ -21,7 +21,7 @@ const OFFICIAL_DOCS = [
     url: "https://www.iitbhilai.ac.in/index.php?pid=placement",
   },
   {
-    title: "New Schedule of Programs",
+    title: "Courses of Study",
     url: "https://iitbhilai.ac.in/index.php?pid=new_schedule_programs",
   },
 ];

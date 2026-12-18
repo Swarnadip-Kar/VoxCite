@@ -31,8 +31,8 @@ documents:
     academic_year: current
     type: webpage
 
-  - title: New Schedule of Programs
+  - title: Courses of Study
     url: https://iitbhilai.ac.in/index.php?pid=new_schedule_programs
-    applies_to: all
-    academic_year: current
-    type: webpage
+    applies_to: "2023 batch onwards"
+    academic_year: "2026-27"
+    type: curriculum

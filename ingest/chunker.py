@@ -69,12 +69,36 @@ def format_table_markdown(rows: list[list[str | None]]) -> str:
     return "\n".join(lines)
 
 
+_COURSE_CODE_RE = re.compile(r"^[A-Z]{2,4}\d{3}$")
+
+
+def _looks_like_course_row(line: str) -> bool:
+    """Course-code listing lines (e.g. 'CSL100 CYP102 MAL100') are not headings."""
+    tokens = [t.strip("/.,") for t in line.split()]
+    if not tokens:
+        return True
+    code_like = sum(1 for t in tokens if _COURSE_CODE_RE.match(t))
+    return code_like >= max(1, len(tokens) // 2)
+
+
+def _is_title_case_heading(line: str) -> bool:
+    """Accept short Title-Case program headings the numbered/ALL-CAPS regex misses,
+    e.g. 'BTech in Computer Science and Engineering' (Courses of Study PDF)."""
+    if len(line) > 80 or line.endswith((".", ",", ";", ":")):
+        return False
+    words = line.split()
+    if not (2 <= len(words) <= 10):
+        return False
+    capitalized = sum(1 for w in words if w[:1].isupper())
+    return capitalized >= max(2, len(words) // 2)
+
+
 def _infer_heading(text: str, previous_heading: str | None) -> str | None:
     for raw_line in text.splitlines():
         line = re.sub(r"\s+", " ", raw_line).strip()
-        if not line or len(line) < 4:
+        if not line or len(line) < 4 or _looks_like_course_row(line):
             continue
-        if _HEADING_RE.match(line):
+        if _HEADING_RE.match(line) or _is_title_case_heading(line):
             return line[:120]
     return previous_heading
 
