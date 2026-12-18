@@ -142,8 +142,13 @@ This file tracks where current official provider documentation differs from (or 
   DUGC CSE Representative (2025–2027)" with GitHub link (github.com/Swarnadip-Kar/VoxCite) in the voice-room banner,
   homepage disclaimer, about footer, admin footer, and README — replacing "unofficial student project" phrasing
   (privacy warning text retained). Also fixed stale "Aura-2" references in about/README to Flux TTS.
-- **$200 free credit:**
-  Confirmed: Deepgram provides $200 in Pay-As-You-Go credits with no card required and no expiration.
+- **$200 free credit (rechecked 18 Dec 2026, deepgram.com/pricing):**
+  Confirmed: $200 one-time Pay-As-You-Go credit, no card required, no expiration — and **no recurring free
+  tier**: after the credit, PAYG rates apply and a payment method is required to continue. Rates for this
+  stack: Nova-3 Multilingual streaming $0.0058/min + Keyterm Prompting add-on $0.0013/min (agent uses
+  keyterms), Flux TTS $0.045/1k chars (promo-matched $1:$1 up to $500 through 31 Dec 2026). Rough burn at
+  the LiveKit free cap (1,000 agent-min/month): ~$7 STT + ~$14 TTS ≈ $21/month → the $200 lasts roughly
+  9–10 months at maximum free-tier usage. Do not add a card unless paying is intended.
 
 ### 1.4 Groq Models & Free-Tier Limits
 - **Llama 3.1 8B / 3.3 70B free-tier retirement:**
@@ -157,6 +162,10 @@ This file tracks where current official provider documentation differs from (or 
 
 ### 1.6 Neon & Upstash Free-Tier Quotas (for M2/M4/M5)
 - **Neon:** 100 CU-hours/month, **1 GB** storage per project, auto-suspends after 5 idle minutes.
+  Connection strings by consumer: **pooled endpoint** (host contains `-pooler`) for the Vercel web app
+  (serverless functions open many short-lived connections; Neon console → Connection string → Pooled);
+  **direct endpoint** for the Python agent, local dev, and `db/migrate.py` (DDL/migrations must not go
+  through the transaction-mode pooler).
 - **Upstash Redis:** **500,000 commands/month**, **250 MB** storage.
 
 ### 1.7 Items resolved 18 Dec 2026 (were: unclear/underspecified for later milestones)

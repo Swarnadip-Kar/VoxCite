@@ -130,7 +130,7 @@ cd voxcite && agent/.venv/bin/python evals/run.py --base-url http://localhost:30
    ```
    Supply secrets (`DEEPGRAM_API_KEY`, `GROQ_API_KEY`, `GOOGLE_API_KEY`, `DATABASE_URL`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) via a non-committed secrets file or the LiveKit Cloud dashboard. Subsequent updates use `lk agent deploy`.
 2. **Vercel (`/web`):**
-   Import the Git repository into Vercel with Root Directory set to `web` and configure all environment variables from `web/.env.example`.
+   Import the Git repository into Vercel with Root Directory set to `web`, set the Functions region to `sin1` (nearest to Neon `ap-southeast-1`), and configure all environment variables from `web/.env.example`. For `DATABASE_URL` on Vercel use Neon’s **pooled** connection string (host contains `-pooler`; Neon console → Connection string → Pooled) — serverless functions open many short-lived connections. Keep the **direct** connection string for the agent, local dev, and `db/migrate.py`.
 3. **Smoke test on mobile data:** Open `https://<your-vercel-domain>/a/academic` on a phone over cellular data, test voice conversation + barge-in interruption, and inspect `/admin` for persisted transcripts and latency metrics.
 
 ---
