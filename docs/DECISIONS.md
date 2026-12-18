@@ -170,6 +170,18 @@ This file tracks where current official provider documentation differs from (or 
   footer. Headers (voice room + admin) became sticky glass (`bg-white/70 backdrop-blur`) with gradient icon
   chips and fading indigo hairlines; voice page gained ambient indigo/blush radial glows; homepage headline
   "cited" gets an indigo gradient and doc rows a hover wash. Screenshot-verified.
+- **Per-turn language mirroring, casual Hindi, count guidance, embed session (18 Dec 2026):**
+  Transcript review showed Auto mirroring was sticky: after one Hindi turn, later English questions still got
+  Hindi replies in the Hindi voice. Mirroring is now per-turn (last-prompt language wins; Latin turns flip back
+  to the base English voice via `Agent.update_options`), explicit switch choices remain sticky-by-design.
+  Hindi replies use a casual everyday register (Hinglish-mixed technical terms, Devanagari script) instead of
+  formal/shuddh Hindi per user preference. Count/total questions ("how many courses in total?") get a prompt rule:
+  explain what sources list (categories/catalogue sections) with citations + offer help request, never invent a
+  number (migration 005). Latency: retrieval measured ~1.25-1.5s/turn (Gemini embedContent dominates; Neon RRF
+  the rest). Persistent aiohttp embedding session (loop-keyed singleton) removes per-turn TLS setup — measured
+  gain small (~0-300ms, within noise) because the API call itself dominates. Remaining budget: endpointing floor
+  0.8s, turn-detector inference, Groq 120B TTFT (~0.6-1.2s, biggest single lever; 20B primary is an env-only A/B
+  via golden evals if felt needed).
 
 ---
 
