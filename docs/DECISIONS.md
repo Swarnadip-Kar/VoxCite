@@ -159,10 +159,10 @@ This file tracks where current official provider documentation differs from (or 
 - **Neon:** 100 CU-hours/month, **1 GB** storage per project, auto-suspends after 5 idle minutes.
 - **Upstash Redis:** **500,000 commands/month**, **250 MB** storage.
 
-### 1.7 Unclear / Underspecified Items for Later Milestones
-1. **30-day transcript deletion (§13):** No retention cleanup job or endpoint is defined in §10–§12 (address in M4/M6).
-2. **Admin login route (§12 vs §13):** §13 specifies signed HTTP-only cookie admin login, but §12 omits `/api/admin/login` and `/api/admin/logout` (address in M6).
-3. **Document applicability & source verification (§8, §17):** Official PDF links, batch applicability, and 6-month internship rules require human confirmation before M2 ingestion.
+### 1.7 Items resolved 18 Dec 2026 (were: unclear/underspecified for later milestones)
+1. **30-day transcript deletion (§13):** Implemented — `POST /api/admin/retention` (admin-auth) deletes `calls` older than 30 days; `call_turns` cascade, `help_requests` preserved via `on delete set null` (migration 002). Operator-triggered from admin console ("Purge >30d"); no cron scheduler (Vercel free tier). Verified 18 Dec 2026 in a rolled-back transaction against live DB (delete + cascade + preserve + recent-survives all correct).
+2. **Admin login route (§12 vs §13):** Implemented — `/api/admin/login` + `/api/admin/logout` with signed HTTP-only cookie.
+3. **Document applicability (§8, §17):** Confirmed for all six documents in `ingest/documents.yaml` + DB (migration 008). UG Manual was the last `unconfirmed`: official PDF metadata CreationDate 2024-07-22 (2024-25 edition), full-text scan found no batch restriction stated → `all UG batches (no restriction stated)` / `2024-25`. Re-confirm if the institute publishes a newer edition.
 
 - **Banner to friendly footer + header polish (18 Dec 2026):**
   The amber top warning banner on the voice room was removed at user request; credit + GitHub + a friendly

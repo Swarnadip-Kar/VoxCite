@@ -1,10 +1,11 @@
 # Official academic sources manifest (Design Doc §8)
-# Operators should review/confirm applies_to and academic_year before wide release.
+# applies_to/academic_year confirmed 18 Dec 2026. UG Manual: PDF metadata dated
+# 22 Jul 2024 (2024-25 edition); full-text scan found no batch restriction stated.
 documents:
   - title: UG Manual
     url: https://www.iitbhilai.ac.in/index.php?pid=ug_manual
-    applies_to: unconfirmed
-    academic_year: unconfirmed
+    applies_to: "all UG batches (no restriction stated)"
+    academic_year: "2024-25"
     type: regulation
 
   - title: Students' Handbook (July 2023)
