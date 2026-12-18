@@ -68,6 +68,8 @@ DEFAULT_KEYTERMS: tuple[str, ...] = (
     "backlog",
     "semester",
     "add drop",
+    "CSE",
+    "ECE",
 )
 
 # Biases Nova-3 multilingual detection toward Indian English + Hindi code-mix.
@@ -162,7 +164,10 @@ class AgentConfig:
     agent_name: str = "campus-agent"
     stt_model: str = "nova-3"
     stt_language: str = "multi"
-    tts_model: str = "aura-2-thalia-en"
+    # Flux TTS Indian-English voice: Aura-2 has no en-IN voice and its US
+    # voices mispronounce "Bhilai" (measured: heard as "Byline"). Rohan is
+    # Deepgram's featured Indian voice; alternative: flux-meena-en (female).
+    tts_model: str = "flux-rohan-en"
     llm_primary: str = "openai/gpt-oss-120b"
     llm_fallback: str = "openai/gpt-oss-20b"
     llm_reasoning_effort: Literal["none", "minimal", "low", "medium", "high"] = "low"
@@ -198,7 +203,7 @@ class AgentConfig:
             agent_name=os.getenv("LIVEKIT_AGENT_NAME", "campus-agent").strip() or "campus-agent",
             stt_model=os.getenv("STT_MODEL", "nova-3").strip() or "nova-3",
             stt_language=os.getenv("STT_LANGUAGE", "multi").strip() or "multi",
-            tts_model=os.getenv("TTS_MODEL", "aura-2-thalia-en").strip() or "aura-2-thalia-en",
+            tts_model=os.getenv("TTS_MODEL", "flux-rohan-en").strip() or "flux-rohan-en",
             llm_primary=os.getenv("LLM_PRIMARY", "openai/gpt-oss-120b").strip()
             or "openai/gpt-oss-120b",
             llm_fallback=os.getenv("LLM_FALLBACK", "openai/gpt-oss-20b").strip()
@@ -508,6 +513,13 @@ def build_stt(config: AgentConfig) -> deepgram.STT:
     )
 
 
+def build_tts(config: AgentConfig) -> deepgram.TTS | deepgram.TTSv2:
+    """Flux voices (flux-*) use the v2 plugin; Aura voices use v1."""
+    if config.tts_model.startswith("flux-"):
+        return deepgram.TTSv2(model=config.tts_model)
+    return deepgram.TTS(model=config.tts_model)
+
+
 def create_agent_session(
     config: AgentConfig,
     vad_instance: silero.VAD | None = None,
@@ -517,9 +529,7 @@ def create_agent_session(
         vad=vad_instance or silero.VAD.load(),
         stt=build_stt(config),
         llm=build_llm(config),
-        tts=deepgram.TTS(
-            model=config.tts_model,
-        ),
+        tts=build_tts(config),
         turn_handling=build_turn_handling(config),
         aec_warmup_duration=config.aec_warmup_seconds,
         user_away_timeout=float(config.idle_timeout_seconds),

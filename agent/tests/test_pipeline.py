@@ -8,11 +8,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from livekit.agents import inference
 
 from db import ActiveAgentVersion
+from livekit.plugins import deepgram
 from pipeline import (
     GROUNDED_VOICE_INSTRUCTIONS,
     AgentConfig,
     CampusVoiceAgent,
     build_stt,
+    build_tts,
     build_turn_handling,
     stt_settings_for_choice,
 )
@@ -39,7 +41,7 @@ def test_agent_config_defaults(monkeypatch) -> None:
     assert cfg.agent_name == "campus-agent"
     assert cfg.stt_model == "nova-3"
     assert cfg.stt_language == "multi"
-    assert cfg.tts_model == "aura-2-thalia-en"
+    assert cfg.tts_model == "flux-rohan-en"
     assert cfg.llm_primary == "openai/gpt-oss-120b"
     assert cfg.llm_fallback == "openai/gpt-oss-20b"
     assert cfg.llm_reasoning_effort == "low"
@@ -120,6 +122,17 @@ def test_stt_language_choices() -> None:
     assert stt_settings_for_choice("xx") is None
     assert stt_settings_for_choice(None) is None
     assert stt_settings_for_choice(123) is None
+
+
+def test_build_tts_selects_plugin_by_model_prefix(monkeypatch) -> None:
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "dummy-for-test")
+    assert isinstance(build_tts(AgentConfig()), deepgram.TTSv2)
+    assert isinstance(build_tts(AgentConfig(tts_model="aura-2-thalia-en")), deepgram.TTS)
+
+
+def test_default_keyterms_include_department_acronyms() -> None:
+    assert "CSE" in AgentConfig().stt_keyterms
+    assert "ECE" in AgentConfig().stt_keyterms
 
 
 def test_prompt_handles_garbled_sentences() -> None:

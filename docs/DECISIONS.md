@@ -47,8 +47,18 @@ This file tracks where current official provider documentation differs from (or 
   (all Nova-3 supported codes). Flow: `VoiceRoomClient` → `POST /api/session` (allowlist-validated, 400 on invalid) →
   job metadata `stt_language` → `stt_settings_for_choice()` in `agent/main.py` overrides DB/env STT settings for that
   session only. `language=hi` verified against the Deepgram API on Hindi test audio. Scope limit: this switches speech
-  *recognition* only — replies remain spoken English (Aura-2 `en` TTS), stated in the UI. Mid-call switching needs a
+  *recognition* only — replies remain spoken English, stated in the UI. Mid-call switching needs a
   reconnect, so the selector shows only before a call starts.
+- **TTS voice switched to Flux Indian English (18 Dec 2026):**
+  Aura-2 has no en-IN voice (en-US/GB/AU/PH only); user reported the US voice (thalia) saying "Bhilai" in an American
+  accent. Measured via TTS→STT (en-IN) roundtrip on "Welcome to IIT Bhilai…": thalia → "IIT Byline";
+  Flux Meena → "Bilay", Priya → "Villay", Naveen → "Bilay", **Rohan → "Bhilai" exactly with no keyterm crutch**.
+  Phonetic respellings (Bheelai/Bhilaai/Bhilie) tested worse across voices ("Delhi", "Billy", "Vilai"), so no
+  `text_transforms.replace()` was added — plain text + Indian voice is the robust fix. Default `TTS_MODEL` is now
+  `flux-rohan-en` (male; female alternative `flux-meena-en` is one env/DB value away) via `deepgram.TTSv2`;
+  `db/migrations/004_tts_indian_voice.sql` updates the DB-pinned `model_config` on existing deployments.
+  Also added `CSE,ECE` to STT keyterms after a real user said "CSE" and STT returned "NCSE" (clean TTS audio tests
+  already passed, so this is cheap insurance for real-mic audio, not a measured fix).
 - **$200 free credit:**
   Confirmed: Deepgram provides $200 in Pay-As-You-Go credits with no card required and no expiration.
 
