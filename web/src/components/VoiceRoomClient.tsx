@@ -246,10 +246,11 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-x-clip bg-[#FBFBFD] text-slate-900">
-      {/* Ambient gradient glows */}
+      {/* Ambient gradient glows — same treatment as the homepage hero so the
+          theme carries over to every voice-room state (idle/connecting/active) */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-32 right-[-10%] h-96 w-96 rounded-full opacity-30 blur-[100px]"
+        className="pointer-events-none absolute left-1/2 top-[-20%] h-[480px] w-[720px] max-w-none -translate-x-1/2 rounded-full opacity-40 blur-[100px]"
         style={{
           background:
             "radial-gradient(ellipse, #A5BBFC 0%, #D5E2FF 40%, transparent 70%)",
@@ -257,7 +258,7 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-[-20%] left-[-10%] h-96 w-96 rounded-full opacity-20 blur-[100px]"
+        className="pointer-events-none absolute bottom-[-20%] left-[-10%] h-96 w-96 rounded-full opacity-25 blur-[100px]"
         style={{
           background:
             "radial-gradient(ellipse, #FBCFE8 0%, #FDE68A 45%, transparent 70%)",
@@ -389,15 +390,19 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
         )}
 
         {mode === "voice" && status === "connecting" && (
-          <div className="flex-1 flex flex-col items-center justify-center text-center gap-4 py-12">
-            <Loader2 className="w-10 h-10 text-indigo-600 animate-spin" />
-            <p className="text-sm text-slate-600">
-              Connecting to voice room...
-            </p>
-            <p className="text-xs text-slate-500 max-w-xs">
-              If this stays for more than a few seconds, check for a
-              microphone permission prompt from your browser.
-            </p>
+          <div className="flex-1 flex flex-col items-center justify-center py-12">
+            <div className="rounded-2xl bg-white/75 border border-slate-200 px-8 py-10 flex flex-col items-center text-center gap-4 shadow-sm">
+              <div className="w-24 h-24 rounded-full bg-indigo-50 border border-indigo-200 flex items-center justify-center">
+                <Loader2 className="w-10 h-10 text-indigo-600 animate-spin" />
+              </div>
+              <p className="text-sm text-slate-600">
+                Connecting to voice room...
+              </p>
+              <p className="text-xs text-slate-500 max-w-xs">
+                If this stays for more than a few seconds, check for a
+                microphone permission prompt from your browser.
+              </p>
+            </div>
           </div>
         )}
 
