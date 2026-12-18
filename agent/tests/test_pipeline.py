@@ -7,10 +7,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from livekit.agents import inference
 
+from db import ActiveAgentVersion
 from pipeline import (
     GROUNDED_VOICE_INSTRUCTIONS,
     AgentConfig,
     CampusVoiceAgent,
+    build_stt,
     build_turn_handling,
 )
 
@@ -20,6 +22,8 @@ def test_agent_config_defaults(monkeypatch) -> None:
         "LIVEKIT_AGENT_NAME",
         "STT_MODEL",
         "STT_LANGUAGE",
+        "STT_KEYTERMS",
+        "STT_LANGUAGE_HINTS",
         "TTS_MODEL",
         "LLM_PRIMARY",
         "LLM_FALLBACK",
@@ -67,6 +71,50 @@ def test_turn_handling_disables_preemptive_and_enables_barge_in() -> None:
     assert opts["interruption"]["false_interruption_timeout"] == 1.5
     assert opts["interruption"]["min_duration"] == 0.35
     assert cfg.aec_warmup_seconds == 0.0
+
+
+def test_language_hints_env_parsing(monkeypatch) -> None:
+    monkeypatch.delenv("STT_LANGUAGE_HINTS", raising=False)
+    assert AgentConfig.from_env().stt_language_hints == ("en-IN", "hi")
+
+    monkeypatch.setenv("STT_LANGUAGE_HINTS", "")
+    assert AgentConfig.from_env().stt_language_hints == ()
+
+    monkeypatch.setenv("STT_LANGUAGE_HINTS", "en-IN, hi")
+    assert AgentConfig.from_env().stt_language_hints == ("en-IN", "hi")
+
+
+def test_language_hints_db_override() -> None:
+    version = ActiveAgentVersion(
+        agent_version_id="v1",
+        system_prompt="p",
+        model_config={"stt_language_hints": ["en"]},
+        tool_config={},
+        retrieval_config={},
+    )
+    assert AgentConfig().with_agent_version(version).stt_language_hints == ("en",)
+
+
+def test_build_stt_applies_indian_english_tuning(monkeypatch) -> None:
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "dummy-for-test")
+    opts = build_stt(AgentConfig())._opts  # plugin stores resolved STT options here
+    assert opts.smart_format is True
+    assert opts.filler_words is False
+    assert opts.language_hint == ["en-IN", "hi"]
+    assert "Bhilai" in opts.keyterm
+    assert "add drop" in opts.keyterm
+
+
+def test_build_stt_omits_hints_for_pinned_language(monkeypatch) -> None:
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "dummy-for-test")
+    opts = build_stt(AgentConfig(stt_language="en-IN"))._opts
+    assert not opts.language_hint
+
+
+def test_prompt_handles_garbled_sentences() -> None:
+    p = GROUNDED_VOICE_INSTRUCTIONS.lower()
+    assert "ask one short question asking the user to repeat it" in p
+    assert "indian-accented english" in p
 
 
 def test_starter_agent_instructions_grounding_guard() -> None:
