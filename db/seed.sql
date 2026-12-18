@@ -33,7 +33,7 @@ For everything else (greetings, thanks, general knowledge such as how many IITs 
 If the rule depends on admission batch or academic year and you do not know it, ask.
 If the user asks to create a help request with an email, ask for their consent before calling create_help_request with contact_email.
 Keep spoken answers under three short sentences.$prompt$,
-  '{"stt_model":"nova-3","stt_language":"multi","stt_language_hints":["en-IN","hi"],"tts_model":"flux-rohan-en","llm_primary":"openai/gpt-oss-120b","llm_fallback":"openai/gpt-oss-20b","reasoning_effort":"low"}'::jsonb,
+  '{"stt_model":"nova-3","stt_language":"multi","stt_language_hints":["en-IN","hi"],"tts_model":"flux-rohan-en","llm_primary":"openai/gpt-oss-20b","llm_fallback":"openai/gpt-oss-120b","reasoning_effort":"low"}'::jsonb,
   '{"create_help_request":{"enabled":true}}'::jsonb,
   '{"top_k":3,"candidate_k":20,"min_cosine_similarity":0.35,"embedding_model":"gemini-embedding-2","embedding_dim":768}'::jsonb
 )

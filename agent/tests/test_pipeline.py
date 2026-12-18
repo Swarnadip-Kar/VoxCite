@@ -50,8 +50,8 @@ def test_agent_config_defaults(monkeypatch) -> None:
     assert cfg.stt_model == "nova-3"
     assert cfg.stt_language == "multi"
     assert cfg.tts_model == "flux-rohan-en"
-    assert cfg.llm_primary == "openai/gpt-oss-120b"
-    assert cfg.llm_fallback == "openai/gpt-oss-20b"
+    assert cfg.llm_primary == "openai/gpt-oss-20b"
+    assert cfg.llm_fallback == "openai/gpt-oss-120b"
     assert cfg.llm_reasoning_effort == "low"
     assert cfg.max_session_seconds == 300
     assert cfg.idle_timeout_seconds == 60

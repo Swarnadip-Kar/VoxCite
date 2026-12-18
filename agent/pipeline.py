@@ -242,8 +242,10 @@ class AgentConfig:
     # voices mispronounce "Bhilai" (measured: heard as "Byline"). Rohan is
     # Deepgram's featured Indian voice; alternative: flux-meena-en (female).
     tts_model: str = "flux-rohan-en"
-    llm_primary: str = "openai/gpt-oss-120b"
-    llm_fallback: str = "openai/gpt-oss-20b"
+    # 20B primary / 120B fallback: measured equal grounded-fact accuracy with
+    # lower TTFT on golden spot-check (Dec 2026 A/B); see DECISIONS.md.
+    llm_primary: str = "openai/gpt-oss-20b"
+    llm_fallback: str = "openai/gpt-oss-120b"
     llm_reasoning_effort: Literal["none", "minimal", "low", "medium", "high"] = "low"
     turn_detector_version: str = "auto"
     interruption_mode: Literal["vad", "adaptive"] = "vad"
@@ -253,7 +255,7 @@ class AgentConfig:
     min_interruption_duration: float = 0.35
     aec_warmup_seconds: float = 0.0
     retrieval_filler_ms: int = 2500
-    endpoint_min_delay: float = 0.8
+    endpoint_min_delay: float = 0.5
     endpoint_max_delay: float = 6.0
     stt_keyterms: tuple[str, ...] = DEFAULT_KEYTERMS
     stt_language_hints: tuple[str, ...] = DEFAULT_LANGUAGE_HINTS
@@ -280,10 +282,10 @@ class AgentConfig:
             stt_model=os.getenv("STT_MODEL", "nova-3").strip() or "nova-3",
             stt_language=os.getenv("STT_LANGUAGE", "multi").strip() or "multi",
             tts_model=os.getenv("TTS_MODEL", "flux-rohan-en").strip() or "flux-rohan-en",
-            llm_primary=os.getenv("LLM_PRIMARY", "openai/gpt-oss-120b").strip()
-            or "openai/gpt-oss-120b",
-            llm_fallback=os.getenv("LLM_FALLBACK", "openai/gpt-oss-20b").strip()
+            llm_primary=os.getenv("LLM_PRIMARY", "openai/gpt-oss-20b").strip()
             or "openai/gpt-oss-20b",
+            llm_fallback=os.getenv("LLM_FALLBACK", "openai/gpt-oss-120b").strip()
+            or "openai/gpt-oss-120b",
             llm_reasoning_effort=effort,  # type: ignore[arg-type]
             turn_detector_version=os.getenv("TURN_DETECTOR_VERSION", "auto").strip() or "auto",
             interruption_mode=int_mode,  # type: ignore[arg-type]
@@ -293,7 +295,7 @@ class AgentConfig:
             min_interruption_duration=float(os.getenv("MIN_INTERRUPTION_DURATION", "0.35")),
             aec_warmup_seconds=float(os.getenv("AEC_WARMUP_SECONDS", "0.0")),
             retrieval_filler_ms=int(os.getenv("RETRIEVAL_FILLER_MS", "2500")),
-            endpoint_min_delay=float(os.getenv("ENDPOINT_MIN_DELAY", "0.8")),
+            endpoint_min_delay=float(os.getenv("ENDPOINT_MIN_DELAY", "0.5")),
             endpoint_max_delay=float(os.getenv("ENDPOINT_MAX_DELAY", "6.0")),
             stt_keyterms=_parse_csv_list(os.getenv("STT_KEYTERMS"), DEFAULT_KEYTERMS),
             stt_language_hints=_parse_csv_list(
@@ -484,8 +486,9 @@ class CampusVoiceAgent(Agent):
         (verified live: "none" returns HTTP 400).
         """
         if self._rewrite_llm_instance is None:
+            # Always the fast 20B for rewrites, independent of primary/fallback roles.
             self._rewrite_llm_instance = groq.LLM(
-                model=self._config.llm_fallback or self._config.llm_primary,
+                model="openai/gpt-oss-20b",
                 reasoning_effort="low",
             )
         return self._rewrite_llm_instance
