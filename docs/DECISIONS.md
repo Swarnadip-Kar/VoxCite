@@ -136,6 +136,12 @@ This file tracks where current official provider documentation differs from (or 
   EE curriculum → p26 (0.81). Known cosmetic issue: rotated semester-table header rows extract reversed
   ("re ts e m e S" = "Semester"); body cells (codes/names/credits) are correct, so retrieval/answers are unaffected.
   Existing documents keep old headings until re-ingested.
+- **Operator console light redesign + creator credit (18 Dec 2026):**
+  Admin console brought into the same Sarvam-inspired light system as the public pages (palette token swap;
+  screenshot-verified login). Creator attribution now reads "Built by Swarnadip Kar · IIT Bhilai CSE 2027 ·
+  DUGC CSE Representative (2025–2027)" with GitHub link (github.com/Swarnadip-Kar/VoxCite) in the voice-room banner,
+  homepage disclaimer, about footer, admin footer, and README — replacing "unofficial student project" phrasing
+  (privacy warning text retained). Also fixed stale "Aura-2" references in about/README to Flux TTS.
 - **$200 free credit:**
   Confirmed: Deepgram provides $200 in Pay-As-You-Go credits with no card required and no expiration.
 
