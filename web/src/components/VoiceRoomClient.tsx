@@ -266,7 +266,7 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
 
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/70 backdrop-blur-md">
-        <div className="mx-auto flex max-w-2xl items-center justify-between px-4 py-3.5">
+        <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3.5">
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[linear-gradient(to_bottom,#3A3F5C,#1E2033)] shadow-md shadow-indigo-900/20">
               <Mic className="h-[18px] w-[18px] text-white" />
@@ -304,7 +304,7 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
       </header>
 
       {/* Main */}
-      <main className="flex-1 flex flex-col max-w-2xl w-full mx-auto px-4 py-5 gap-4">
+      <main className="flex-1 flex flex-col max-w-4xl w-full mx-auto px-4 py-5 gap-4">
         {/* Voice / Text mode switcher */}
         <div className="inline-grid grid-cols-2 rounded-full bg-white border border-slate-200 p-1 self-center w-full max-w-xs">
           <button
@@ -459,7 +459,7 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
       </main>
 
       <footer className="relative z-10 px-4 pb-7 pt-2">
-        <div className="mx-auto max-w-2xl border-t border-slate-200/70 pt-4 text-center">
+        <div className="mx-auto max-w-4xl border-t border-slate-200/70 pt-4 text-center">
           <p className="text-xs text-slate-500">
             Built by{" "}
             <strong className="font-semibold text-slate-700">Swarnadip Kar</strong> ·
@@ -742,7 +742,7 @@ function ActiveVoiceStage({
               Cited Sources
             </h2>
             {sourcesUnverified && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-950/70 border border-amber-700/60 px-2.5 py-0.5 text-[11px] font-medium text-amber-700">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-semibold text-amber-900">
                 <ShieldAlert className="w-3 h-3" />
                 Unverified — verify with official manual
               </span>
