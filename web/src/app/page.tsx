@@ -1,5 +1,26 @@
 import Link from "next/link";
-import { ArrowRight, Info, Mic, Settings, ShieldCheck } from "lucide-react";
+import { ArrowRight, ExternalLink, Info, Mic, Settings, ShieldCheck } from "lucide-react";
+
+// Same official sources the assistant retrieves from (ingest/documents.yaml).
+const OFFICIAL_DOCS = [
+  { title: "UG Manual", url: "https://www.iitbhilai.ac.in/index.php?pid=ug_manual" },
+  {
+    title: "Students' Handbook (July 2023)",
+    url: "https://www.iitbhilai.ac.in/index.php?pid=aca_handbook_pdf",
+  },
+  {
+    title: "Academic Calendar 2026-27 Monsoon",
+    url: "https://www.iitbhilai.ac.in/index.php?pid=acad_course_2026_27M",
+  },
+  {
+    title: "Academic Calendar 2026-27 Winter & Summer",
+    url: "https://www.iitbhilai.ac.in/index.php?pid=acad_course_2026_27W",
+  },
+  {
+    title: "CCPS Placement & Internship",
+    url: "https://www.iitbhilai.ac.in/index.php?pid=placement",
+  },
+];
 
 export default function HomePage() {
   return (
@@ -44,6 +65,27 @@ export default function HomePage() {
             <Info className="w-3.5 h-3.5" />
             Architecture &amp; Limits
           </Link>
+        </div>
+
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+            Official documents
+          </p>
+          <ul className="mt-2 space-y-1.5">
+            {OFFICIAL_DOCS.map((doc) => (
+              <li key={doc.url}>
+                <a
+                  href={doc.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sm text-indigo-300 hover:text-indigo-200 hover:underline"
+                >
+                  <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  {doc.title}
+                </a>
+              </li>
+            ))}
+          </ul>
         </div>
 
         <div className="flex items-start gap-2.5 rounded-xl bg-slate-950/70 border border-slate-800 p-3.5 text-xs text-slate-400">
