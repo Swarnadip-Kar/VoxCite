@@ -1,3 +1,4 @@
+import { ViewTransition } from "react";
 import Link from "next/link";
 import { ArrowRight, ExternalLink, ShieldCheck, Sparkle } from "lucide-react";
 
@@ -30,6 +31,11 @@ const LANGUAGES = ["English", "हिंदी", "বাংলা", "தமி�
 
 export default function HomePage() {
   return (
+    <ViewTransition
+      enter={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
+      exit={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
+      default="none"
+    >
     <main className="relative min-h-screen overflow-hidden bg-[#FBFBFD] text-[#1E2033] flex flex-col items-center px-4 py-16 sm:py-24">
       {/* Sarvam-style soft indigo gradient atmosphere */}
       <div
@@ -98,6 +104,7 @@ export default function HomePage() {
         <div className="mt-9 flex flex-wrap items-center justify-center gap-4">
           <Link
             href="/a/academic"
+            transitionTypes={["nav-forward"]}
             className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[linear-gradient(to_bottom,#3A3F5C,#1E2033)] px-7 py-3 text-base font-medium text-white shadow-lg shadow-indigo-900/20 transition active:scale-[0.97]"
           >
             Open Academic Assistant
@@ -105,6 +112,7 @@ export default function HomePage() {
           </Link>
           <Link
             href="/about"
+            transitionTypes={["nav-forward"]}
             className="inline-flex min-h-[48px] items-center gap-2 rounded-full bg-[linear-gradient(to_bottom,#FFFFFF,#F0F1F5)] px-7 py-3 text-base font-medium text-[#1E2033] shadow-[inset_0_0_0_1px_rgba(30,32,51,0.14)] transition active:scale-[0.97]"
           >
             Architecture &amp; Limits
@@ -113,6 +121,7 @@ export default function HomePage() {
 
         <Link
           href="/admin"
+          transitionTypes={["nav-forward"]}
           className="mt-5 text-sm font-medium text-slate-500 underline-offset-4 transition hover:text-[#1E2033] hover:underline"
         >
           Operator Console
@@ -158,5 +167,6 @@ export default function HomePage() {
         </div>
       </div>
     </main>
+    </ViewTransition>
   );
 }

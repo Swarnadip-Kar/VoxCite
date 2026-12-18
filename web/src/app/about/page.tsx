@@ -1,8 +1,14 @@
+import { ViewTransition } from "react";
 import Link from "next/link";
 import { ArrowLeft, Cpu, Database, Layers, ShieldCheck } from "lucide-react";
 
 export default function AboutPage() {
   return (
+    <ViewTransition
+      enter={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
+      exit={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
+      default="none"
+    >
     <main className="min-h-screen bg-[#FBFBFD] text-slate-900 px-4 py-10">
       <div className="max-w-4xl mx-auto space-y-8">
         <div className="flex items-center justify-between">
@@ -14,6 +20,7 @@ export default function AboutPage() {
           </div>
           <Link
             href="/"
+            transitionTypes={["nav-back"]}
             className="inline-flex items-center gap-1.5 rounded-full bg-white border border-slate-300 px-4 py-2 text-xs text-slate-800 hover:border-slate-500"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -97,5 +104,6 @@ export default function AboutPage() {
         </p>
       </div>
     </main>
+    </ViewTransition>
   );
 }

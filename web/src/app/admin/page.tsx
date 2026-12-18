@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, ViewTransition, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -279,6 +279,11 @@ export default function AdminPage() {
 
   if (!authenticated) {
     return (
+      <ViewTransition
+        enter={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
+        exit={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
+        default="none"
+      >
       <main className="min-h-screen bg-[#FBFBFD] text-slate-900 flex items-center justify-center px-4">
         <div className="max-w-sm w-full rounded-3xl bg-white border border-slate-200 p-7 space-y-5 shadow-xl">
           <div className="flex items-center gap-2 text-indigo-600 text-xs font-semibold uppercase tracking-wider">
@@ -312,12 +317,13 @@ export default function AdminPage() {
             </button>
           </form>
           <div className="text-center">
-            <Link href="/" className="text-xs text-slate-500 hover:text-slate-800">
+            <Link href="/" transitionTypes={["nav-back"]} className="text-xs text-slate-500 hover:text-slate-800">
               ← Back to home
             </Link>
           </div>
         </div>
       </main>
+      </ViewTransition>
     );
   }
 
@@ -335,7 +341,15 @@ export default function AdminPage() {
           </div>
           <div className="flex items-center gap-2">
             <Link
+              href="/"
+              transitionTypes={["nav-back"]}
+              className="rounded-full bg-white border border-slate-300 hover:border-slate-500 px-3.5 py-1.5 text-xs text-slate-800"
+            >
+              ← Home
+            </Link>
+            <Link
               href="/a/academic"
+              transitionTypes={["nav-forward"]}
               className="rounded-full bg-white border border-slate-300 hover:border-slate-500 px-3.5 py-1.5 text-xs text-slate-800"
             >
               Open /a/academic
@@ -364,6 +378,11 @@ export default function AdminPage() {
         />
       </header>
 
+      <ViewTransition
+        enter={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
+        exit={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
+        default="none"
+      >
       <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
         {saveMessage && (
           <div className="rounded-xl border border-indigo-300 bg-indigo-50 px-4 py-3 text-xs text-indigo-700">
@@ -666,6 +685,7 @@ export default function AdminPage() {
           </a>
         </footer>
       </main>
+      </ViewTransition>
     </div>
   );
 }

@@ -91,6 +91,33 @@ def strip_institute_for_search(text: str) -> str:
     return stripped if len(stripped.split()) >= 2 else text
 
 
+# Colloquial festival names users speak ("Puja vacation") rarely appear verbatim
+# in official documents, which say "Dussehra / Vijaya Dashmi" within the
+# "Mid-Semester break" window. ILIKE over all chunks finds zero "Puja" hits,
+# so FTS can never match and the dense holiday-list chunk stays unretrieved.
+# Appending synonyms to the SEARCH text only (never displayed text) fixes
+# both FTS matching and the query embedding direction.
+_HOLIDAY_SYNONYMS = {
+    "puja": "durga puja dussehra vijaya dashami mid-semester break",
+    "dussehra": "vijaya dashami puja mid-semester break",
+    "dussehara": "vijaya dashami puja mid-semester break",
+    "deepavali": "diwali",
+    "diwali": "deepavali",
+    "eid": "id-ul-fitr id-ul-zuha bakrid",
+    "bakrid": "eid id-ul-zuha",
+}
+
+
+def expand_search_synonyms(text: str) -> str:
+    """Append curated holiday synonym terms so colloquial queries still match."""
+    extra = [
+        synonyms
+        for term, synonyms in _HOLIDAY_SYNONYMS.items()
+        if re.search(rf"\b{re.escape(term)}\b", text, re.IGNORECASE)
+    ]
+    return f"{text} {' '.join(extra)}" if extra else text
+
+
 def is_smalltalk(text: str) -> bool:
     """Greetings, thanks and acknowledgements need no document lookup (and no filler phrase)."""
     return bool(_SMALLTALK_RE.match(text.strip()))
@@ -352,6 +379,8 @@ async def retrieve_sources(
             used_vector_search=False,
             elapsed_ms=(time.perf_counter() - started) * 1000.0,
         )
+
+    query_text = expand_search_synonyms(query_text)
 
     vector = await embed_query_async(
         query_text,

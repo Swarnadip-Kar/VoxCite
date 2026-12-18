@@ -1,4 +1,5 @@
-import { Suspense } from "react";
+import { Suspense, ViewTransition } from "react";
+import { Loader2 } from "lucide-react";
 import { VoiceRoomClient } from "@/components/VoiceRoomClient";
 
 async function SlugRoomLoader({
@@ -18,12 +19,19 @@ export default function AgentSlugPage({
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center text-sm">
+        <div className="min-h-screen bg-[#FBFBFD] text-slate-600 flex flex-col items-center justify-center gap-3 text-sm">
+          <Loader2 className="w-8 h-8 text-indigo-600 animate-spin" />
           Loading voice room...
         </div>
       }
     >
-      <SlugRoomLoader params={params} />
+      <ViewTransition
+        enter={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
+        exit={{ "nav-forward": "nav-forward", "nav-back": "nav-back", default: "none" }}
+        default="none"
+      >
+        <SlugRoomLoader params={params} />
+      </ViewTransition>
     </Suspense>
   );
 }

@@ -110,7 +110,7 @@ Open `http://localhost:3000/a/academic` for voice & text chat, `http://localhost
 cd voxcite && agent/.venv/bin/pytest -v agent/tests ingest/tests
 
 # Web unit tests, lint, and production build
-cd voxcite/web && node --experimental-strip-types --test src/lib/citations.test.ts src/lib/auth.test.ts
+cd voxcite/web && node --experimental-strip-types --test src/lib/citations.test.ts src/lib/auth.test.ts src/lib/retrieval.test.ts
 cd voxcite/web && npm run lint && npm run build
 
 # 50-question golden evaluation against running web server

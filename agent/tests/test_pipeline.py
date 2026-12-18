@@ -11,7 +11,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from livekit.agents import inference, llm
 
 from db import ActiveAgentVersion
-from retrieval import RetrievalResult, SourceItem, is_followup_cue, is_source_question
+from retrieval import (
+    RetrievalResult,
+    SourceItem,
+    expand_search_synonyms,
+    is_followup_cue,
+    is_source_question,
+)
 from livekit.plugins import deepgram
 from pipeline import (
     GROUNDED_VOICE_INSTRUCTIONS,
@@ -327,6 +333,17 @@ async def test_no_retry_when_rewrite_unchanged(monkeypatch) -> None:
 
     assert len(calls) == 1
     assert not agent.last_turn_sources
+
+
+def test_expand_search_synonyms_for_holiday_terms() -> None:
+    # Reported live miss: "Puja vacation" appears nowhere in the corpus; the
+    # calendar says Dussehra/Vijaya Dashmi within the Mid-Semester break.
+    expanded = expand_search_synonyms("when is puja vacation starting for 2026-27")
+    assert "puja vacation" in expanded  # original words preserved for FTS/vector
+    assert "dussehra" in expanded and "vijaya dashami" in expanded
+    assert "mid-semester break" in expanded
+    assert "deepavali" in expand_search_synonyms("diwali 2026 date")
+    assert expand_search_synonyms("minimum cgpa for btech") == "minimum cgpa for btech"
 
 
 def test_source_question_and_followup_cue_detectors() -> None:

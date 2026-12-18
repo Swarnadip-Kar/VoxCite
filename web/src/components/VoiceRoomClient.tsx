@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   BarVisualizer,
   LiveKitRoom,
@@ -268,7 +269,12 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/70 backdrop-blur-md">
         <div className="mx-auto flex max-w-4xl items-center justify-between px-4 py-3.5">
-          <div className="flex items-center gap-3">
+          <Link
+            href="/"
+            transitionTypes={["nav-back"]}
+            aria-label="VoxCite home"
+            className="flex items-center gap-3 rounded-xl outline-none transition hover:opacity-80 focus-visible:ring-2 focus-visible:ring-indigo-500"
+          >
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[linear-gradient(to_bottom,#3A3F5C,#1E2033)] shadow-md shadow-indigo-900/20">
               <Mic className="h-[18px] w-[18px] text-white" />
             </span>
@@ -280,7 +286,7 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
                 Academic Assistant · <span className="font-mono">/a/{slug}</span>
               </p>
             </div>
-          </div>
+          </Link>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-white border border-slate-300 px-2.5 py-1 text-[11px] font-medium text-slate-600">
             <span
               className={`h-2 w-2 rounded-full ${

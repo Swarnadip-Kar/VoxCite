@@ -1,6 +1,7 @@
 import { getPool, hasDatabaseUrl } from "./db";
 import { embedQuery } from "./embeddings";
 import { buildSourceUrl, SourceItem } from "./citations";
+import { expandSearchSynonyms } from "./searchSynonyms";
 
 export interface RetrievedSource extends SourceItem {
   content: string;
@@ -50,14 +51,15 @@ export async function retrieveSources(
   const candidateK = Number.parseInt(process.env.RETRIEVAL_CANDIDATE_K || "20", 10) || 20;
   const minCosine = Number.parseFloat(process.env.MIN_COSINE_SIMILARITY || "0.35");
 
-  const vector = await embedQuery(queryText);
+  const expandedQuery = expandSearchSynonyms(queryText);
+  const vector = await embedQuery(expandedQuery);
   const vectorParam = vector ? `[${vector.join(",")}]` : null;
 
   try {
     const pool = getPool();
     const res = await pool.query<SearchChunkRow>(
       "select * from search_chunks($1, $2::vector, $3, $4, $5)",
-      [queryText, vectorParam, batch?.trim() || null, topK, candidateK],
+      [expandedQuery, vectorParam, batch?.trim() || null, topK, candidateK],
     );
 
     const rows = res.rows;
