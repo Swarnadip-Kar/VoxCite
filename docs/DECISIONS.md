@@ -59,6 +59,18 @@ This file tracks where current official provider documentation differs from (or 
   `db/migrations/004_tts_indian_voice.sql` updates the DB-pinned `model_config` on existing deployments.
   Also added `CSE,ECE` to STT keyterms after a real user said "CSE" and STT returned "NCSE" (clean TTS audio tests
   already passed, so this is cheap insurance for real-mic audio, not a measured fix).
+- **Contextual garble recovery instead of scaling the keyterm list (18 Dec 2026):**
+  Deepgram caps keyterms at 100 terms / 500 tokens, and enumerating every possible mishearing does not scale —
+  a human listener instead uses context. Layered design: (1) small curated keyterm list stays as first-pass biasing
+  (11 terms, far under cap); (2) when retrieval finds nothing (the garble signature), a fast LLM
+  (`gpt-oss-20b`, `reasoning_effort="low"` — Groq rejects `"none"` for gpt-oss, verified live) rewrites the transcript
+  as most likely intended, in IIT Bhilai domain context with few-shot examples; retrieval retries once with the
+  rewrite and the main LLM is told the interpretation. Measured live on reported garbles: NCSC→CSE ✓, ad-drop→add/drop ✓,
+  clear questions unchanged ✓, pure nonsense ("tera is a bad manner") mostly returned unchanged. The 120B model was
+  rejected for this job: it hallucinated confident wrong rewrites for nonsense input. Deterministic guard
+  (`_shares_enough_tokens`, content tokens, stopwords excluded) rejects rewrites retaining <1/3 of original content
+  tokens. Cost is failure-path only (~0.3–1s); successful turns are untouched. Known limit: a pure-Devanagari garble
+  rewritten to English would fail the token guard and fall back to ask-to-repeat (same as before this change).
 - **$200 free credit:**
   Confirmed: Deepgram provides $200 in Pay-As-You-Go credits with no card required and no expiration.
 

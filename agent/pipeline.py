@@ -58,6 +58,26 @@ GREETING_INSTRUCTIONS = (
     "Do not use the word 'unofficial'."
 )
 
+# Contextual second chance for garbled transcripts (used only when retrieval
+# finds nothing): a fast LLM reinterprets the misheard words in domain context,
+# the way a human listener would, instead of enumerating every possible
+# mishearing in the STT keyterm list (Deepgram caps keyterms at 100/500 tokens).
+REWRITE_TIMEOUT_S = 3.0
+REWRITE_INSTRUCTIONS = (
+    "A student asked a question by voice to an IIT Bhilai academic assistant, but speech "
+    "recognition may have misheard words (Indian-accented English or Hindi mixed with English). "
+    "Rewrite the question as the student most likely intended, in one simple English sentence. "
+    "Use IIT Bhilai academic context: departments like CSE and ECE, CGPA, SGPA, backlog, "
+    "add/drop, semester, leave policy, academic calendar. "
+    "If the question is already clear, return it unchanged. Output only the rewritten question.\n"
+    "Examples:\n"
+    'Heard: "I am a fourth year NCSC department student" -> '
+    'Intended: "I am a fourth year CSE department student in IIT Bhilai"\n'
+    'Heard: "what is the ad drop window" -> Intended: "What is the add/drop window for courses?"\n'
+    'Heard: "what is the minimum CGPA for a BTech degree" -> '
+    'Intended: "What is the minimum CGPA required for a BTech degree?"'
+)
+
 DEFAULT_KEYTERMS: tuple[str, ...] = (
     "IIT Bhilai",
     "Bhilai",
@@ -300,6 +320,50 @@ def build_turn_handling(config: AgentConfig) -> TurnHandlingOptions:
     }
 
 
+_REWRITE_STOPWORDS = frozenset(
+    "a an the is are was were what who when where why how for of in on at to and or "
+    "do does can could please tell me about i am my it its this that be will would".split()
+)
+
+
+def _shares_enough_tokens(original: str, rewritten: str) -> bool:
+    """Reject hallucinated rewrites: must retain >=1/3 of the original content tokens.
+
+    Verified live: the rewrite model occasionally invents an unrelated plausible
+    question for pure-nonsense input ("tera is a bad manner" -> CGPA question).
+    Genuine corrections (NCSC->CSE, ad->add) keep most content tokens.
+    Stopwords are excluded so shared "is/a/the" cannot inflate the ratio.
+    """
+    def _tokens(s: str) -> set[str]:
+        return set(re.findall(r"[a-z0-9]+", s.lower())) - _REWRITE_STOPWORDS
+
+    orig = _tokens(original)
+    if not orig:
+        return False
+    return len(orig & _tokens(rewritten)) / len(orig) >= 1 / 3
+
+
+async def rewrite_garbled_query(text: str, rewrite_llm: llm.LLM) -> str | None:
+    """Best-effort contextual rewrite of a possibly misheard question; None on any failure."""
+    ctx = llm.ChatContext()
+    ctx.add_message(role="system", content=REWRITE_INSTRUCTIONS)
+    ctx.add_message(role="user", content=text)
+    parts: list[str] = []
+
+    async def _collect() -> None:
+        async for chunk in rewrite_llm.chat(chat_ctx=ctx):
+            if chunk.delta and chunk.delta.content:
+                parts.append(chunk.delta.content)
+
+    try:
+        await asyncio.wait_for(_collect(), timeout=REWRITE_TIMEOUT_S)
+    except Exception as exc:  # noqa: BLE001 - best-effort only; never block the turn
+        logger.warning("Garbled-query rewrite failed: %s", exc)
+        return None
+    rewritten = " ".join("".join(parts).split()).strip().strip("\"'")
+    return rewritten[:300] if rewritten else None
+
+
 def build_llm(config: AgentConfig) -> llm.LLM:
     """Create primary Groq LLM with automatic fallback to secondary Groq model."""
     primary = groq.LLM(
@@ -338,6 +402,20 @@ class CampusVoiceAgent(Agent):
         self.last_db_available: bool = True
         self.last_raw_reply_text: str = ""
         self._on_raw_reply_cb: Any = None
+        self._rewrite_llm_instance: llm.LLM | None = None
+
+    def _get_rewrite_llm(self) -> llm.LLM:
+        """Fast fallback model used only for garbled-query rewrites.
+
+        reasoning_effort="low" is the minimum Groq accepts for gpt-oss models
+        (verified live: "none" returns HTTP 400).
+        """
+        if self._rewrite_llm_instance is None:
+            self._rewrite_llm_instance = groq.LLM(
+                model=self._config.llm_fallback or self._config.llm_primary,
+                reasoning_effort="low",
+            )
+        return self._rewrite_llm_instance
 
     async def on_enter(self) -> None:
         await self.session.generate_reply(
@@ -414,6 +492,36 @@ class CampusVoiceAgent(Agent):
                 ),
             )
             return
+
+        if not result.sources and len(query_text.split()) >= 2:
+            # Garble signature: nothing matched. Give the transcript one
+            # contextual second chance (human-style reinterpretation) and retry.
+            rewritten = await rewrite_garbled_query(query_text, self._get_rewrite_llm())
+            if (
+                rewritten
+                and rewritten.lower() != query_text.lower()
+                and _shares_enough_tokens(query_text, rewritten)
+            ):
+                logger.info("Rewrote garbled query: %r -> %r", query_text, rewritten)
+                retry = await retrieve_sources(
+                    strip_institute_for_search(normalize_institute_name(rewritten)),
+                    top_k=self._config.retrieval_top_k,
+                    candidate_k=self._config.retrieval_candidate_k,
+                    min_cosine_similarity=self._config.min_cosine_similarity,
+                    embedding_model=self._config.embedding_model,
+                    embedding_dim=self._config.embedding_dim,
+                )
+                if retry.sources:
+                    result = retry
+                    self.last_turn_sources = result.sources
+                    self.last_retrieval_ms = round(result.elapsed_ms, 1)
+                    turn_ctx.add_message(
+                        role="system",
+                        content=(
+                            f"Speech recognition may have garbled the question. The student most "
+                            f"likely asked: \"{rewritten}\". Answer that question."
+                        ),
+                    )
 
         if not result.sources:
             turn_ctx.add_message(

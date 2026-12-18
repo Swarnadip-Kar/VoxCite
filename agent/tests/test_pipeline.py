@@ -2,20 +2,26 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from livekit.agents import inference
+from livekit.agents import inference, llm
 
 from db import ActiveAgentVersion
+from retrieval import RetrievalResult, SourceItem
 from livekit.plugins import deepgram
 from pipeline import (
     GROUNDED_VOICE_INSTRUCTIONS,
     AgentConfig,
     CampusVoiceAgent,
     build_stt,
+    _shares_enough_tokens,
     build_tts,
     build_turn_handling,
+    rewrite_garbled_query,
     stt_settings_for_choice,
 )
 
@@ -147,3 +153,157 @@ def test_starter_agent_instructions_grounding_guard() -> None:
     assert "three short sentences" in agent.instructions.lower()
     assert "do not guess" in agent.instructions.lower()
     assert "http" not in GROUNDED_VOICE_INSTRUCTIONS.lower()
+
+
+class _FakeRewriteLLM:
+    def __init__(self, text: str = "", *, raises: bool = False) -> None:
+        self._text = text
+        self._raises = raises
+        self.calls = 0
+
+    def chat(self, *, chat_ctx=None, **kwargs):  # noqa: ANN001 - fake, mirrors llm.LLM.chat
+        self.calls += 1
+
+        async def _gen():
+            if self._raises:
+                raise RuntimeError("boom")
+            yield llm.ChatChunk(id="1", delta=llm.ChoiceDelta(content=self._text))
+
+        return _gen()
+
+
+class _FakeTurnCtx:
+    def __init__(self) -> None:
+        self.messages: list[tuple[str, str]] = []
+
+    def add_message(self, role=None, content=None, **kwargs) -> None:  # noqa: ANN001
+        self.messages.append((role or "", content or ""))
+
+
+def _source() -> SourceItem:
+    return SourceItem(
+        id="S1",
+        title="UG Manual",
+        page=15,
+        url="https://example.test/manual#page=15",
+        snippet="leave policy",
+        content="Leave policy text.",
+    )
+
+
+def _empty_result() -> RetrievalResult:
+    return RetrievalResult(sources=[], db_available=True, used_vector_search=False, elapsed_ms=1.0)
+
+
+def _found_result() -> RetrievalResult:
+    return RetrievalResult(
+        sources=[_source()], db_available=True, used_vector_search=True, elapsed_ms=2.0
+    )
+
+
+@pytest.mark.asyncio
+async def test_rewrite_garbled_query_cleans_and_handles_failure() -> None:
+    fake = _FakeRewriteLLM('"What is the leave policy for CSE students?"\n')
+    assert await rewrite_garbled_query("NCSE department leave policy", fake) == (
+        "What is the leave policy for CSE students?"
+    )
+    assert await rewrite_garbled_query("anything here", _FakeRewriteLLM(raises=True)) is None
+
+
+def test_shares_enough_tokens_guard() -> None:
+    assert _shares_enough_tokens(
+        "I am a fourth year NCSC department student",
+        "I am a fourth year CSE department student in IIT Bhilai.",
+    )
+    assert _shares_enough_tokens(
+        "what is the ad drop window for courses", "What is the add/drop window for courses?"
+    )
+    assert not _shares_enough_tokens(
+        "tera is a bad manner", "What is the minimum CGPA required for a BTech degree?"
+    )
+
+
+@pytest.mark.asyncio
+async def test_garbled_query_retry_recovers_sources(monkeypatch) -> None:
+    calls: list[str] = []
+
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        calls.append(query)
+        return _empty_result() if len(calls) == 1 else _found_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig())
+    agent._get_rewrite_llm = lambda: _FakeRewriteLLM(  # type: ignore[method-assign]
+        "What is the leave policy for CSE students?"
+    )
+    ctx = _FakeTurnCtx()
+    await agent.on_user_turn_completed(
+        ctx, SimpleNamespace(text_content="what is NCSE department leave policy")
+    )
+
+    assert len(calls) == 2
+    assert agent.last_turn_sources
+    assert f"most likely asked" in " ".join(c for _, c in ctx.messages)
+
+
+@pytest.mark.asyncio
+async def test_no_rewrite_when_first_retrieval_succeeds(monkeypatch) -> None:
+    calls: list[str] = []
+
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        calls.append(query)
+        return _found_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    rewrite_fake = _FakeRewriteLLM("unused rewrite")
+    agent = CampusVoiceAgent(config=AgentConfig())
+    agent._get_rewrite_llm = lambda: rewrite_fake  # type: ignore[method-assign]
+    await agent.on_user_turn_completed(
+        _FakeTurnCtx(), SimpleNamespace(text_content="what is the leave policy")
+    )
+
+    assert len(calls) == 1
+    assert rewrite_fake.calls == 0
+
+
+@pytest.mark.asyncio
+async def test_no_retry_when_rewrite_unchanged(monkeypatch) -> None:
+    calls: list[str] = []
+
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        calls.append(query)
+        return _empty_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig())
+    agent._get_rewrite_llm = lambda: _FakeRewriteLLM(  # type: ignore[method-assign]
+        "what is the leave policy"
+    )
+    ctx = _FakeTurnCtx()
+    await agent.on_user_turn_completed(
+        ctx, SimpleNamespace(text_content="what is the leave policy")
+    )
+
+    assert len(calls) == 1
+    assert not agent.last_turn_sources
+
+
+@pytest.mark.asyncio
+async def test_hallucinated_rewrite_is_not_retried(monkeypatch) -> None:
+    calls: list[str] = []
+
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        calls.append(query)
+        return _empty_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig())
+    agent._get_rewrite_llm = lambda: _FakeRewriteLLM(  # type: ignore[method-assign]
+        "What is the minimum CGPA required for a BTech degree?"
+    )
+    await agent.on_user_turn_completed(
+        _FakeTurnCtx(), SimpleNamespace(text_content="tera is a bad manner")
+    )
+
+    assert len(calls) == 1  # hallucinated rewrite rejected by token-overlap guard
+    assert not agent.last_turn_sources
