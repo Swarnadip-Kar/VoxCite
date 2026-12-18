@@ -192,6 +192,12 @@ This file tracks where current official provider documentation differs from (or 
   gain small (~0-300ms, within noise) because the API call itself dominates. Remaining budget: endpointing floor
   0.8s, turn-detector inference, Groq 120B TTFT (~0.6-1.2s, biggest single lever; 20B primary is an env-only A/B
   via golden evals if felt needed).
+- **Pre-merge verification of `fix/indian-english-stt` (18 Dec 2026):**
+  Python tests 67 passed, web unit tests 8 passed, lint + production build clean. Golden eval rerun
+  (see `docs/results.md`): 49/50 with all gates passing after fixing the non-`www` Courses of Study URL
+  (migration 007) and two grader-staleness items (`q15`/`q16` expected pages, `q48` quoted-token false
+  positive). `q38`/`q40` batch-dependent items flip pass/fail across runs — known nondeterminism, not
+  chased further here. Branch merged to `main` after this verification.
 
 ---
 

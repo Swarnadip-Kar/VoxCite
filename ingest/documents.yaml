@@ -32,7 +32,7 @@ documents:
     type: webpage
 
   - title: Courses of Study
-    url: https://iitbhilai.ac.in/index.php?pid=new_schedule_programs
+    url: https://www.iitbhilai.ac.in/index.php?pid=new_schedule_programs
     applies_to: "2023 batch onwards"
     academic_year: "2026-27"
     type: curriculum

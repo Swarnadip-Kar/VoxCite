@@ -105,6 +105,7 @@ questions:
     question: "How many credits are required for Institute Core (IC) courses in BTech?"
     expected_doc: "UG Manual"
     expected_page: 24
+    expected_pages: [24, 15]
     expected_facts: ["40.5"]
 
   - id: q16
@@ -112,6 +113,7 @@ questions:
     question: "How many Liberal Art (LA) credits are required for a BTech degree?"
     expected_doc: "UG Manual"
     expected_page: 24
+    expected_pages: [24, 16]
     expected_facts: ["10"]
 
   - id: q17

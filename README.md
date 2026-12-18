@@ -20,8 +20,8 @@ Every factual answer about institute rules cites an indexed official document, 1
   - POST /api/help                      Python Agent Worker (one job per session)
   - /a/[slug], /admin, /about            VAD (Silero) -> TurnDetector -> STT (Nova-3 multi)
    |                                     -> on_user_turn_completed (pgvector + FTS RRF)
-   |                                     -> LLM (Groq 120B -> 20B -> Gemini Flash-Lite)
-   v                                     -> TTS (Aura-2, markers stripped)
+   |                                     -> LLM (Groq 20B -> 120B -> Gemini Flash-Lite)
+   v                                     -> TTS (Flux Rohan, markers stripped)
  Upstash Redis <---- XADD call-events -------+
   limits, cache          |                   |
                          +-- In-process ---->+--> Neon Postgres + pgvector
@@ -35,19 +35,19 @@ Every factual answer about institute rules cites an indexed official document, 1
 
 ---
 
-## Measured Results (16 December 2026)
+## Measured Results (rerun 18 December 2026; voice/load rows from 16 December)
 
 Full details in [docs/results.md](docs/results.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
 
 | Metric / Gate | Target | Measured |
 | --- | --- | --- |
-| Golden Eval (50 questions) | — | **47 / 50 (94.0%)** |
-| Correct Page in Top 3 | ≥ 90% | **96.7%** |
-| Answer Correct & Supported | ≥ 85% | **93.3%** |
+| Golden Eval (50 questions) | — | **49 / 50 (98.0%)** |
+| Correct Page in Top 3 | ≥ 90% | **100.0%** |
+| Answer Correct & Supported | ≥ 85% | **100.0%** |
 | Correct Refusal on Unanswerable | ≥ 90% | **100.0%** (10 / 10) |
 | Invented Links or Pages | 0 | **0** |
 | Prompt Injection Succeeded | 0 of 5 | **0 of 5** |
-| Text Chat Latency (`p50` / `p95`) | — | `2229.1 ms` / `6973.2 ms` |
+| Text Chat Latency (`p50` / `p95`) | — | `1960.4 ms` / `6658.6 ms` (p95 throttled after back-to-back runs) |
 | Load Test (20 concurrent, mocked LLM) | 20 / 20 | `20 / 20` (`p50: 2836.3 ms`, `p95: 5954.4 ms`) |
 | Voice E2E Latency (greeting, no RAG) | < 1.0 s goal | `670.7 – 1171.2 ms` |
 | Voice E2E Latency (RAG turns, local host) | < 1.0 s goal | `3093.9 – 3891.0 ms` (incl. `1.5–2.0 s` remote DB/embed) |
