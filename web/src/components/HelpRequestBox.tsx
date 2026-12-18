@@ -87,7 +87,7 @@ export function HelpRequestBox({ callId }: { callId?: string }) {
       </div>
 
       {savedInfo ? (
-        <div className="rounded-xl bg-emerald-950/40 border border-emerald-800/60 p-3 text-xs text-emerald-200 flex items-start gap-2">
+        <div className="rounded-xl bg-emerald-50/40 border border-emerald-200/60 p-3 text-xs text-emerald-200 flex items-start gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-400" />
           <span>
             Saved ticket <span className="font-mono">{savedInfo.id.slice(0, 8)}</span>. No email is
@@ -106,14 +106,14 @@ export function HelpRequestBox({ callId }: { callId?: string }) {
             placeholder="Describe your academic question..."
             rows={2}
             required
-            className="w-full rounded-xl bg-[#FBFBFD] border border-slate-200 px-3 py-2 text-xs text-[#1E2033] placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
+            className="w-full rounded-xl bg-[#FBFBFD] border border-slate-200 px-3 py-2 text-xs text-[#1E2033] placeholder:text-slate-400 focus:outline-none focus:border-indigo-600"
           />
           <input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="Optional contact email"
-            className="w-full rounded-xl bg-[#FBFBFD] border border-slate-200 px-3 py-2 text-xs text-[#1E2033] placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
+            className="w-full rounded-xl bg-[#FBFBFD] border border-slate-200 px-3 py-2 text-xs text-[#1E2033] placeholder:text-slate-400 focus:outline-none focus:border-indigo-600"
           />
           {email.trim().length > 0 && (
             <label className="flex items-start gap-2 text-[11px] text-slate-500 cursor-pointer">

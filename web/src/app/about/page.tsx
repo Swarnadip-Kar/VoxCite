@@ -7,7 +7,7 @@ export default function AboutPage() {
       <div className="max-w-4xl mx-auto space-y-8">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-2xl font-bold text-[#1E2033]">VoxCite Architecture &amp; Limits</h1>
+            <h1 className="font-display text-3xl font-semibold text-[#1E2033]">VoxCite Architecture &amp; Limits</h1>
             <p className="text-xs text-slate-500 mt-1">
               Browser-native voice AI platform with grounded academic citations
             </p>
@@ -35,7 +35,7 @@ export default function AboutPage() {
               VAD (Silero) -> TurnDetector -> STT (Deepgram Nova-3 multi)
               -> on_user_turn_completed (Neon pgvector + FTS RRF search)
               -> LLM (Groq gpt-oss-120b -> gpt-oss-20b fallback)
-              -> TTS (Deepgram Aura-2) + LiveKit DataChannel citations
+              -> TTS (Deepgram Flux TTS) + LiveKit DataChannel citations
                   |
                   +--> Redis Streams (call-events) --> In-process DB Consumer --> Neon Postgres`}</pre>
         </section>
@@ -82,6 +82,19 @@ export default function AboutPage() {
             10,000-concurrent-calls scaling architecture.
           </p>
         </section>
+
+        <p className="text-center text-xs text-slate-500">
+          Built by <strong className="text-slate-700">Swarnadip Kar</strong> · IIT
+          Bhilai CSE 2027 · DUGC CSE Representative (2025–2027) ·{" "}
+          <a
+            href="https://github.com/Swarnadip-Kar/VoxCite"
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-sr-indigo-700 underline-offset-2 hover:underline"
+          >
+            github.com/Swarnadip-Kar/VoxCite
+          </a>
+        </p>
       </div>
     </main>
   );

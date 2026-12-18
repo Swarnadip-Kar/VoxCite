@@ -271,23 +271,23 @@ export default function AdminPage() {
 
   if (!authChecked) {
     return (
-      <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center">
-        <Loader2 className="w-6 h-6 animate-spin text-indigo-400" />
+      <div className="min-h-screen bg-[#FBFBFD] text-slate-600 flex items-center justify-center">
+        <Loader2 className="w-6 h-6 animate-spin text-indigo-600" />
       </div>
     );
   }
 
   if (!authenticated) {
     return (
-      <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center px-4">
-        <div className="max-w-sm w-full rounded-3xl bg-slate-900 border border-slate-800 p-7 space-y-5 shadow-xl">
-          <div className="flex items-center gap-2 text-indigo-300 text-xs font-semibold uppercase tracking-wider">
+      <main className="min-h-screen bg-[#FBFBFD] text-slate-900 flex items-center justify-center px-4">
+        <div className="max-w-sm w-full rounded-3xl bg-white border border-slate-200 p-7 space-y-5 shadow-xl">
+          <div className="flex items-center gap-2 text-indigo-600 text-xs font-semibold uppercase tracking-wider">
             <KeyRound className="w-4 h-4" />
             Operator Login
           </div>
-          <h1 className="text-xl font-bold text-white">VoxCite Admin</h1>
+          <h1 className="font-display text-2xl font-semibold text-[#1E2033]">VoxCite Admin</h1>
           {!configured && (
-            <p className="text-xs text-amber-300 bg-amber-950/50 border border-amber-700/50 rounded-xl p-3">
+            <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-3">
               Set <code>ADMIN_PASSWORD_HASH</code> (SHA-256 hex or{" "}
               <code>scrypt:&lt;salt&gt;:&lt;hash&gt;</code>) and{" "}
               <code>COOKIE_SECRET</code> (16+ chars) in your environment to unlock admin login.
@@ -300,19 +300,19 @@ export default function AdminPage() {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Operator password"
               required
-              className="w-full rounded-xl bg-slate-950 border border-slate-800 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
+              className="w-full rounded-xl bg-[#FBFBFD] border border-slate-200 px-3.5 py-2.5 text-sm text-[#1E2033] placeholder:text-slate-400 focus:outline-none focus:border-indigo-600"
             />
-            {loginError && <p className="text-xs text-rose-300">{loginError}</p>}
+            {loginError && <p className="text-xs text-rose-700">{loginError}</p>}
             <button
               type="submit"
               disabled={loginBusy || !configured}
-              className="w-full rounded-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 py-2.5 text-sm font-semibold text-white cursor-pointer"
+              className="w-full rounded-full bg-[#23253D] hover:bg-[#32354F] disabled:opacity-50 py-2.5 text-sm font-semibold text-white cursor-pointer"
             >
               {loginBusy ? "Signing in..." : "Sign In"}
             </button>
           </form>
           <div className="text-center">
-            <Link href="/" className="text-xs text-slate-400 hover:text-slate-200">
+            <Link href="/" className="text-xs text-slate-500 hover:text-slate-800">
               ← Back to home
             </Link>
           </div>
@@ -324,26 +324,26 @@ export default function AdminPage() {
   const maxBar = Math.max(1000, ...(latency?.recentE2eMs ?? [1000]));
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
-      <header className="border-b border-slate-800 px-4 py-4">
+    <div className="min-h-screen bg-[#FBFBFD] text-slate-900">
+      <header className="border-b border-slate-200 px-4 py-4">
         <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-bold text-white">VoxCite Operator Console</h1>
-            <p className="text-xs text-slate-400">
+            <h1 className="font-display text-2xl font-semibold text-[#1E2033]">VoxCite Operator Console</h1>
+            <p className="text-xs text-slate-500">
               Immutable agent versions, slug routing, documents, transcripts, latency
             </p>
           </div>
           <div className="flex items-center gap-2">
             <Link
               href="/a/academic"
-              className="rounded-full bg-slate-900 border border-slate-700 hover:border-slate-500 px-3.5 py-1.5 text-xs text-slate-200"
+              className="rounded-full bg-white border border-slate-300 hover:border-slate-500 px-3.5 py-1.5 text-xs text-slate-800"
             >
               Open /a/academic
             </Link>
             <button
               type="button"
               onClick={() => void loadDashboard()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 border border-slate-700 px-3.5 py-1.5 text-xs text-slate-200 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white border border-slate-300 px-3.5 py-1.5 text-xs text-slate-800 cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
               Refresh
@@ -351,7 +351,7 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="inline-flex items-center gap-1.5 rounded-full bg-slate-900 border border-slate-700 px-3.5 py-1.5 text-xs text-rose-300 cursor-pointer"
+              className="inline-flex items-center gap-1.5 rounded-full bg-white border border-slate-300 px-3.5 py-1.5 text-xs text-rose-700 cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
               Sign Out
@@ -362,19 +362,19 @@ export default function AdminPage() {
 
       <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
         {saveMessage && (
-          <div className="rounded-xl border border-indigo-700/60 bg-indigo-950/50 px-4 py-3 text-xs text-indigo-200">
+          <div className="rounded-xl border border-indigo-300 bg-indigo-50 px-4 py-3 text-xs text-indigo-700">
             {saveMessage}
           </div>
         )}
 
         {/* Latency & KPI strip */}
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-            <div className="text-xs text-slate-400 flex items-center gap-1.5">
-              <Activity className="w-3.5 h-3.5 text-indigo-400" />
+          <div className="rounded-2xl bg-white border border-slate-200 p-4">
+            <div className="text-xs text-slate-500 flex items-center gap-1.5">
+              <Activity className="w-3.5 h-3.5 text-indigo-600" />
               E2E Voice p50 / p95
             </div>
-            <div className="mt-2 text-lg font-semibold text-white">
+            <div className="mt-2 text-lg font-semibold text-[#1E2033]">
               {latency?.e2eP50Ms ?? "—"} ms / {latency?.e2eP95Ms ?? "—"} ms
             </div>
             <div className="text-[11px] text-slate-500 mt-1">
@@ -382,24 +382,24 @@ export default function AdminPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4">
-            <div className="text-xs text-slate-400">Breakdown p50</div>
-            <div className="mt-2 text-xs text-slate-200 space-y-1">
+          <div className="rounded-2xl bg-white border border-slate-200 p-4">
+            <div className="text-xs text-slate-500">Breakdown p50</div>
+            <div className="mt-2 text-xs text-slate-800 space-y-1">
               <div>Retrieval: {latency?.retrievalP50Ms ?? "—"} ms</div>
               <div>LLM TTFT: {latency?.llmTtftP50Ms ?? "—"} ms</div>
               <div>TTS TTFB: {latency?.ttsTtfbP50Ms ?? "—"} ms</div>
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-4 sm:col-span-2">
-            <div className="text-xs text-slate-400 mb-2">Recent Turn E2E Latency (ms)</div>
+          <div className="rounded-2xl bg-white border border-slate-200 p-4 sm:col-span-2">
+            <div className="text-xs text-slate-500 mb-2">Recent Turn E2E Latency (ms)</div>
             {latency && latency.recentE2eMs.length > 0 ? (
               <div className="h-16 flex items-end gap-1">
                 {latency.recentE2eMs.map((val, idx) => (
                   <div
                     key={idx}
                     title={`${val} ms`}
-                    className="flex-1 bg-indigo-500/80 rounded-t"
+                    className="flex-1 bg-[#23253D]/80 rounded-t"
                     style={{ height: `${Math.max(8, Math.round((val / maxBar) * 100))}%` }}
                   />
                 ))}
@@ -413,10 +413,10 @@ export default function AdminPage() {
         </section>
 
         {/* Agent Config + Slug Binding */}
-        <section className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-4">
+        <section className="rounded-2xl bg-white border border-slate-200 p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-              <Bot className="w-4 h-4 text-indigo-400" />
+            <h2 className="text-sm font-semibold text-[#1E2033] flex items-center gap-2">
+              <Bot className="w-4 h-4 text-indigo-600" />
               Agent Version Config
             </h2>
             <div className="flex flex-wrap gap-2">
@@ -427,8 +427,8 @@ export default function AdminPage() {
                   onClick={() => selectAgent(ag)}
                   className={`rounded-full px-3 py-1 text-xs font-medium cursor-pointer ${
                     ag.id === selectedAgentId
-                      ? "bg-indigo-600 text-white"
-                      : "bg-slate-800 text-slate-300"
+                      ? "bg-[#23253D] text-white"
+                      : "bg-slate-100 text-slate-600"
                   }`}
                 >
                   {ag.name} (v{ag.version ?? 1}) [{ag.slugs.join(", ") || "no slug"}]
@@ -439,31 +439,31 @@ export default function AdminPage() {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="space-y-1.5">
-              <label className="text-xs text-slate-400">System Prompt</label>
+              <label className="text-xs text-slate-500">System Prompt</label>
               <textarea
                 rows={7}
                 value={promptDraft}
                 onChange={(e) => setPromptDraft(e.target.value)}
-                className="w-full rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+                className="w-full rounded-xl bg-[#FBFBFD] border border-slate-200 p-3 text-xs font-mono text-slate-800 focus:outline-none focus:border-indigo-600"
               />
             </div>
             <div className="grid gap-3">
               <div className="space-y-1">
-                <label className="text-xs text-slate-400">Model Config (JSON)</label>
+                <label className="text-xs text-slate-500">Model Config (JSON)</label>
                 <textarea
                   rows={3}
                   value={modelDraft}
                   onChange={(e) => setModelDraft(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full rounded-xl bg-[#FBFBFD] border border-slate-200 p-2.5 text-xs font-mono text-slate-800 focus:outline-none focus:border-indigo-600"
                 />
               </div>
               <div className="space-y-1">
-                <label className="text-xs text-slate-400">Retrieval Config (JSON)</label>
+                <label className="text-xs text-slate-500">Retrieval Config (JSON)</label>
                 <textarea
                   rows={3}
                   value={retrievalDraft}
                   onChange={(e) => setRetrievalDraft(e.target.value)}
-                  className="w-full rounded-xl bg-slate-950 border border-slate-800 p-2.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+                  className="w-full rounded-xl bg-[#FBFBFD] border border-slate-200 p-2.5 text-xs font-mono text-slate-800 focus:outline-none focus:border-indigo-600"
                 />
               </div>
             </div>
@@ -473,24 +473,24 @@ export default function AdminPage() {
             <button
               type="button"
               onClick={() => void publishNewVersion()}
-              className="rounded-full bg-indigo-600 hover:bg-indigo-500 px-5 py-2 text-xs font-semibold text-white cursor-pointer"
+              className="rounded-full bg-[#23253D] hover:bg-[#32354F] px-5 py-2 text-xs font-semibold text-white cursor-pointer"
             >
               Publish New Version
             </button>
 
             <div className="flex items-center gap-2">
-              <Link2 className="w-3.5 h-3.5 text-slate-400" />
+              <Link2 className="w-3.5 h-3.5 text-slate-500" />
               <input
                 type="text"
                 value={slugInput}
                 onChange={(e) => setSlugInput(e.target.value)}
                 placeholder="slug"
-                className="w-36 rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-1.5 text-xs text-white"
+                className="w-36 rounded-lg bg-[#FBFBFD] border border-slate-200 px-2.5 py-1.5 text-xs text-[#1E2033]"
               />
               <button
                 type="button"
                 onClick={() => void attachSlug()}
-                className="rounded-full bg-slate-800 hover:bg-slate-700 border border-slate-700 px-3.5 py-1.5 text-xs font-medium text-white cursor-pointer"
+                className="rounded-full bg-slate-100 hover:bg-slate-200 border border-slate-300 px-3.5 py-1.5 text-xs font-medium text-[#1E2033] cursor-pointer"
               >
                 Attach Slug
               </button>
@@ -500,13 +500,13 @@ export default function AdminPage() {
 
         {/* Transcripts + Viewer */}
         <section className="grid gap-4 lg:grid-cols-2">
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
+          <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-white">Recent Calls</h2>
+              <h2 className="text-sm font-semibold text-[#1E2033]">Recent Calls</h2>
               <button
                 type="button"
                 onClick={() => void runRetentionCleanup()}
-                className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-rose-300 cursor-pointer"
+                className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-rose-700 cursor-pointer"
               >
                 <Trash2 className="w-3 h-3" />
                 Purge &gt;30d
@@ -523,15 +523,15 @@ export default function AdminPage() {
                     onClick={() => void loadCallTranscript(c.id)}
                     className={`w-full text-left rounded-xl border p-3 text-xs transition cursor-pointer ${
                       selectedCallId === c.id
-                        ? "border-indigo-500 bg-slate-950"
-                        : "border-slate-800 bg-slate-950/50 hover:border-slate-700"
+                        ? "border-indigo-500 bg-[#FBFBFD]"
+                        : "border-slate-200 bg-[#FBFBFD]/50 hover:border-slate-300"
                     }`}
                   >
-                    <div className="flex items-center justify-between font-medium text-slate-200">
+                    <div className="flex items-center justify-between font-medium text-slate-800">
                       <span>
                         {c.agent_name} v{c.agent_version} ({c.channel})
                       </span>
-                      <span className="text-[11px] text-slate-400">{c.status}</span>
+                      <span className="text-[11px] text-slate-500">{c.status}</span>
                     </div>
                     <div className="text-[11px] text-slate-500 mt-1 flex justify-between">
                       <span>{new Date(c.started_at).toLocaleString()}</span>
@@ -543,8 +543,8 @@ export default function AdminPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-white">Transcript Detail</h2>
+          <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-[#1E2033]">Transcript Detail</h2>
             <div className="space-y-2.5 max-h-72 overflow-y-auto">
               {!selectedCallTurns ? (
                 <p className="text-xs text-slate-500 italic">
@@ -556,17 +556,17 @@ export default function AdminPage() {
                 selectedCallTurns.map((t) => (
                   <div
                     key={t.id}
-                    className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs space-y-1"
+                    className="rounded-xl bg-[#FBFBFD] border border-slate-200 p-3 text-xs space-y-1"
                   >
-                    <div className="flex justify-between text-[11px] text-slate-400">
+                    <div className="flex justify-between text-[11px] text-slate-500">
                       <span className="font-semibold uppercase">
                         {t.speaker} {t.interrupted ? "(interrupted)" : ""}
                       </span>
                       {t.latency?.e2e_ms && <span>{t.latency.e2e_ms} ms</span>}
                     </div>
-                    <p className="text-slate-200">{t.transcript}</p>
+                    <p className="text-slate-800">{t.transcript}</p>
                     {t.citations?.sources && t.citations.sources.length > 0 && (
-                      <p className="text-[11px] text-indigo-300">
+                      <p className="text-[11px] text-indigo-600">
                         Sources:{" "}
                         {t.citations.sources
                           .map((s) => `[${s.id}] ${s.title}${s.page ? ` p.${s.page}` : ""}`)
@@ -582,23 +582,23 @@ export default function AdminPage() {
 
         {/* Documents & Help Requests */}
         <section className="grid gap-4 lg:grid-cols-2">
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-              <FileText className="w-4 h-4 text-indigo-400" />
+          <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-[#1E2033] flex items-center gap-2">
+              <FileText className="w-4 h-4 text-indigo-600" />
               Indexed Documents
             </h2>
             <div className="space-y-2 max-h-64 overflow-y-auto">
               {documents.map((d) => (
                 <div
                   key={d.id}
-                  className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs flex items-center justify-between gap-2"
+                  className="rounded-xl bg-[#FBFBFD] border border-slate-200 p-3 text-xs flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
                     <a
                       href={d.official_url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="font-medium text-indigo-300 hover:underline truncate block"
+                      className="font-medium text-indigo-600 hover:underline truncate block"
                     >
                       {d.title}
                     </a>
@@ -609,8 +609,8 @@ export default function AdminPage() {
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
                       d.status === "active"
-                        ? "bg-emerald-950 text-emerald-300 border border-emerald-800"
-                        : "bg-slate-800 text-slate-400"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : "bg-slate-100 text-slate-500"
                     }`}
                   >
                     {d.status}
@@ -620,9 +620,9 @@ export default function AdminPage() {
             </div>
           </div>
 
-          <div className="rounded-2xl bg-slate-900 border border-slate-800 p-5 space-y-3">
-            <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-              <HelpCircle className="w-4 h-4 text-indigo-400" />
+          <div className="rounded-2xl bg-white border border-slate-200 p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-[#1E2033] flex items-center gap-2">
+              <HelpCircle className="w-4 h-4 text-indigo-600" />
               Help Requests
             </h2>
             <div className="space-y-2 max-h-64 overflow-y-auto">
@@ -632,15 +632,15 @@ export default function AdminPage() {
                 helpRequests.map((h) => (
                   <div
                     key={h.id}
-                    className="rounded-xl bg-slate-950 border border-slate-800 p-3 text-xs space-y-1"
+                    className="rounded-xl bg-[#FBFBFD] border border-slate-200 p-3 text-xs space-y-1"
                   >
-                    <div className="flex justify-between text-[11px] text-slate-400">
+                    <div className="flex justify-between text-[11px] text-slate-500">
                       <span>{h.status}</span>
                       <span>{new Date(h.created_at).toLocaleString()}</span>
                     </div>
-                    <p className="text-slate-200">{h.question}</p>
+                    <p className="text-slate-800">{h.question}</p>
                     {h.contact_email && (
-                      <p className="text-[11px] text-indigo-300">{h.contact_email}</p>
+                      <p className="text-[11px] text-indigo-600">{h.contact_email}</p>
                     )}
                   </div>
                 ))
@@ -648,6 +648,19 @@ export default function AdminPage() {
             </div>
           </div>
         </section>
+
+        <footer className="pb-2 text-center text-xs text-slate-400">
+          Built by <strong className="text-slate-600">Swarnadip Kar</strong> · IIT
+          Bhilai CSE 2027 · DUGC CSE Representative (2025–2027) ·{" "}
+          <a
+            href="https://github.com/Swarnadip-Kar/VoxCite"
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-sr-indigo-700 underline-offset-2 hover:underline"
+          >
+            github.com/Swarnadip-Kar/VoxCite
+          </a>
+        </footer>
       </main>
     </div>
   );

@@ -138,8 +138,18 @@ export default function HomePage() {
         <div className="mt-10 flex max-w-xl items-start gap-2.5 text-left text-xs leading-relaxed text-slate-500">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sr-indigo-600" />
           <span>
-            Unofficial student project. Every factual answer cites official
-            documents; verify critical rules and dates with the academic office.
+            Created by <strong>Swarnadip Kar</strong> — IIT Bhilai CSE 2027 · DUGC CSE
+            Representative (2025–2027) ·{" "}
+            <a
+              href="https://github.com/Swarnadip-Kar/VoxCite"
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium text-sr-indigo-700 underline-offset-2 hover:underline"
+            >
+              GitHub
+            </a>
+            . Every factual answer cites official documents; verify critical rules
+            and dates with the academic office.
           </span>
         </div>
       </div>

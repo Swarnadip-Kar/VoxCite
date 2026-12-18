@@ -1,6 +1,8 @@
 # VoxCite
 
-An academic AI voice and text assistant platform built with Next.js (TypeScript), LiveKit Agents (Python), Deepgram (Nova-3 STT & Aura-2 TTS), Groq, Gemini Embeddings, Neon Postgres (`pgvector`), and Upstash Redis Streams.
+Built by **Swarnadip Kar** — IIT Bhilai CSE 2027 · DUGC CSE Representative (2025–2027) · [github.com/Swarnadip-Kar/VoxCite](https://github.com/Swarnadip-Kar/VoxCite)
+
+An academic AI voice and text assistant platform built with Next.js (TypeScript), LiveKit Agents (Python), Deepgram (Nova-3 STT & Flux TTS), Groq, Gemini Embeddings, Neon Postgres (`pgvector`), and Upstash Redis Streams.
 
 Every factual answer about institute rules cites an indexed official document, 1-based PDF page number (or webpage URL), and verified clickable link generated strictly by server code from `[S1]..[S3]` markers.
 

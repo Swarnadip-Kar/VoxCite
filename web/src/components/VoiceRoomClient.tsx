@@ -247,14 +247,24 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
 
   return (
     <div className="min-h-screen bg-[#FBFBFD] text-slate-900 flex flex-col">
-      {/* Unofficial project & privacy banner */}
+      {/* Creator credit & privacy banner */}
       <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 text-xs text-amber-800">
         <div className="max-w-2xl mx-auto flex items-start gap-2">
           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
           <p>
-            <strong>Unofficial student AI preview.</strong> Do not share personal
-            details. Speech and text go to third-party AI services (Deepgram, Groq,
-            LiveKit, Gemini). Verify important dates and rules with the academic office.
+            <strong>Built by Swarnadip Kar</strong> · IIT Bhilai CSE 2027 · DUGC CSE
+            Representative (2025–2027) ·{" "}
+            <a
+              href="https://github.com/Swarnadip-Kar/VoxCite"
+              target="_blank"
+              rel="noreferrer"
+              className="underline underline-offset-2 hover:text-amber-900"
+            >
+              GitHub
+            </a>
+            . Do not share personal details. Speech and text go to third-party AI
+            services (Deepgram, Groq, LiveKit, Gemini). Verify important dates and
+            rules with the academic office.
           </p>
         </div>
       </div>
@@ -611,7 +621,7 @@ function ActiveVoiceStage({
 
         {isAgentWaiting && displayedWaitSeconds >= 6 && (
           <div className="flex flex-col items-center gap-2 text-center">
-            <p className="text-xs text-amber-300/90 max-w-sm">
+            <p className="text-xs text-amber-700/90 max-w-sm">
               {displayedWaitSeconds < 30
                 ? `Waking voice agent (${displayedWaitSeconds}s)... Free-tier cold starts can take 10–20 seconds.`
                 : `Voice agent is still waking (${displayedWaitSeconds}s). You can switch to instant text chat instead.`}
@@ -652,7 +662,7 @@ function ActiveVoiceStage({
               aria-label="Select microphone"
               value={activeDeviceId}
               onChange={(e) => void setActiveMediaDevice(e.target.value)}
-              className="w-full rounded-lg bg-[#FBFBFD] border border-slate-200 px-2.5 py-1.5 text-xs text-slate-600 focus:outline-none focus:border-indigo-500"
+              className="w-full rounded-lg bg-[#FBFBFD] border border-slate-200 px-2.5 py-1.5 text-xs text-slate-600 focus:outline-none focus:border-indigo-600"
             >
               {devices.map((d, idx) => (
                 <option key={d.deviceId || idx} value={d.deviceId}>
@@ -709,7 +719,7 @@ function ActiveVoiceStage({
               Cited Sources
             </h2>
             {sourcesUnverified && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-950/70 border border-amber-700/60 px-2.5 py-0.5 text-[11px] font-medium text-amber-300">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-950/70 border border-amber-700/60 px-2.5 py-0.5 text-[11px] font-medium text-amber-700">
                 <ShieldAlert className="w-3 h-3" />
                 Unverified — verify with official manual
               </span>

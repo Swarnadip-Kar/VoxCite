@@ -128,7 +128,7 @@ export function TextChatPanel({ slug }: { slug: string }) {
           value={batch}
           onChange={(e) => setBatch(e.target.value)}
           placeholder="e.g. 2022-23 or 2024"
-          className="w-40 sm:w-48 rounded-lg bg-[#FBFBFD] border border-slate-200 px-2.5 py-1 text-xs text-slate-800 placeholder:text-slate-600 focus:outline-none focus:border-indigo-500"
+          className="w-40 sm:w-48 rounded-lg bg-[#FBFBFD] border border-slate-200 px-2.5 py-1 text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-indigo-600"
         />
       </div>
 
@@ -187,7 +187,7 @@ export function TextChatPanel({ slug }: { slug: string }) {
           onChange={(e) => setInput(e.target.value)}
           placeholder="Ask about CGPA, add/drop, MOOCs, branch change..."
           disabled={streaming}
-          className="flex-1 rounded-full bg-white border border-slate-300 px-4 py-3 text-sm text-[#1E2033] placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
+          className="flex-1 rounded-full bg-white border border-slate-300 px-4 py-3 text-sm text-[#1E2033] placeholder:text-slate-500 focus:outline-none focus:border-indigo-600"
         />
         <button
           type="submit"
