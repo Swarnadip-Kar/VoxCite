@@ -123,6 +123,19 @@ This file tracks where current official provider documentation differs from (or 
   `/about`. Also added IIT Bhilai "New Schedule of Programs"
   (iitbhilai.ac.in/index.php?pid=new_schedule_programs) to the homepage links and `ingest/documents.yaml`
   (citable after next ingest run).
+- **Courses of Study structured ingestion (18 Dec 2026):**
+  The `new_schedule_programs` URL serves a 208-page PDF ("Courses of Study", Oct 2026, applicable 2023 batch onwards):
+  credit rules, then per-program curriculum tables (BTech/MTech/MSc/PhD by discipline), then course descriptions.
+  Ingested as ONE document `Courses of Study` (type `curriculum`; per-discipline entries would duplicate the same
+  URL/sha). Two ingestion fixes were needed: (1) heading inference now accepts short Title-Case program headings
+  ("BTech in Computer Science and Engineering") and rejects course-code listing lines — previously chunks were
+  prefixed with garbage headings ("CSL100 CYP102…", "S C C C C"); all program headings now resolve correctly.
+  (2) Ingest now reopens the Postgres connection if Neon dropped it during long fetch/embed phases (reproduced:
+  connection lost mid-transaction on first attempt; rollback also guarded). Result: 208 pages → 348 chunks,
+  46 table pages, 5 OCR-flagged. retrieval verified live: CSE sem-3 → p22 (cos 0.81), MTech DS credits → p45 (0.85),
+  EE curriculum → p26 (0.81). Known cosmetic issue: rotated semester-table header rows extract reversed
+  ("re ts e m e S" = "Semester"); body cells (codes/names/credits) are correct, so retrieval/answers are unaffected.
+  Existing documents keep old headings until re-ingested.
 - **$200 free credit:**
   Confirmed: Deepgram provides $200 in Pay-As-You-Go credits with no card required and no expiration.
 
