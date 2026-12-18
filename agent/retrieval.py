@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import difflib
 import time
 from dataclasses import dataclass
 
@@ -26,6 +27,69 @@ def normalize_model_text(text: str) -> str:
         .replace("\uff3b", "[")
         .replace("\uff3d", "]")
     )
+
+
+# --- Institute-name repair (speech-to-text often garbles "Bhilai") ---------------------
+_KNOWN_OTHER_IITS = frozenset(
+    "delhi bombay mumbai madras chennai kanpur kharagpur roorkee guwahati hyderabad indore "
+    "bhubaneswar gandhinagar jodhpur patna ropar mandi jammu tirupati dhanbad palakkad goa "
+    "dharwad bhu varanasi".split()
+)
+_BHILAI_ALIASES = frozenset(
+    {
+        "bhilai", "bilai", "bhilay", "bilay", "vilay", "vilai", "bhilaee", "bhilei", "billy",
+        "bhai", "bhai lai", "bhai lie", "be lie", "bee lie", "blue eye", "blue i", "blue ai",
+        "blue a", "bhi lie", "bhi lai", "bee lai", "build eye", "bill eye",
+    }
+)
+_IIT_RE = re.compile(
+    r"\b(?P<iit>I\.?\s?I\.?\s?T\.?)\s+(?P<w1>[A-Za-z]+)(?:\s+(?P<w2>[A-Za-z]+))?",
+    re.IGNORECASE,
+)
+_SMALLTALK_RE = re.compile(
+    r"^(?:hi|hello|hey|hii+|good (?:morning|afternoon|evening)|thanks?(?: you)?|thank you(?: so much)?|"
+    r"ok(?:ay)?|cool|great|nice|bye|goodbye|see you|yes|yeah|yep|no|nope|sure|got it|alright|"
+    r"how are you|who are you|what can you do|help)(?:[\s,.!?]+(?:there|assistant|please|again|so much))*[\s.!?]*$",
+    re.IGNORECASE,
+)
+
+
+def _is_bhilai_like(candidate: str) -> bool:
+    c = candidate.lower().strip()
+    if c in _KNOWN_OTHER_IITS:
+        return False
+    if c in _BHILAI_ALIASES:
+        return True
+    squashed = c.replace(" ", "")
+    return len(squashed) >= 4 and difflib.SequenceMatcher(None, squashed, "bhilai").ratio() >= 0.7
+
+
+def normalize_institute_name(text: str) -> str:
+    """Rewrite misheard 'IIT <garbled>' as 'IIT Bhilai' (this deployment serves one institute)."""
+
+    def _repl(m: re.Match[str]) -> str:
+        w1, w2 = m.group("w1"), m.group("w2")
+        if w1.lower() in _KNOWN_OTHER_IITS:
+            return m.group(0)
+        if w2 and _is_bhilai_like(f"{w1} {w2}") and f"{w1} {w2}".lower() in _BHILAI_ALIASES:
+            return "IIT Bhilai"
+        if _is_bhilai_like(w1):
+            return "IIT Bhilai" + (f" {w2}" if w2 else "")
+        return m.group(0)
+
+    return _IIT_RE.sub(_repl, text)
+
+
+def strip_institute_for_search(text: str) -> str:
+    """Drop 'of/at IIT Bhilai' from the retrieval query; every indexed document is already Bhilai's."""
+    stripped = re.sub(r"\b(?:of|at|in|for|from)?\s*IIT\s+Bhilai\b", " ", text, flags=re.IGNORECASE)
+    stripped = re.sub(r"\s{2,}", " ", stripped).strip(" ?.,")
+    return stripped if len(stripped.split()) >= 2 else text
+
+
+def is_smalltalk(text: str) -> bool:
+    """Greetings, thanks and acknowledgements need no document lookup (and no filler phrase)."""
+    return bool(_SMALLTALK_RE.match(text.strip()))
 
 
 @dataclass(frozen=True)
@@ -133,6 +197,7 @@ def is_refusal_or_clarification(text: str) -> bool:
             "help request",
             "academic office",
             "unofficial ai",
+            "cite sources",
             "how can i help",
         )
     )

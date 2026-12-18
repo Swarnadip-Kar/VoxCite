@@ -71,7 +71,7 @@ def test_turn_handling_disables_preemptive_and_enables_barge_in() -> None:
 
 def test_starter_agent_instructions_grounding_guard() -> None:
     agent = CampusVoiceAgent()
-    assert "unofficial" in agent.instructions.lower()
+    assert "iit bhilai" in agent.instructions.lower()
     assert "three short sentences" in agent.instructions.lower()
     assert "do not guess" in agent.instructions.lower()
     assert "http" not in GROUNDED_VOICE_INSTRUCTIONS.lower()
