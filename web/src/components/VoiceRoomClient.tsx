@@ -475,7 +475,8 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
           </p>
           <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
             Answers are grounded in official academic documents — the agent searches
-            and cites sources wherever possible.
+            and cites sources wherever possible. Please verify important dates and
+            rules from the cited documents.
           </p>
         </div>
       </footer>
