@@ -48,20 +48,57 @@ If the rule depends on admission batch or academic year and you do not know it, 
 If the user asks to create a help request with an email, ask for their consent before calling create_help_request with contact_email.
 Keep spoken answers under three short sentences."""
 
-GREETING_TOPICS = (
-    "UG academic rules from the UG Manual, curriculum and credits from Courses of Study, "
-    "2026-27 academic calendar dates, and placement and internship procedures from the CCPS page"
+# Scripted greeting (session.say in on_enter): word-for-word scope guarantee
+# and no LLM call. Bounded to the six indexed documents only — the earlier
+# LLM-generated greeting overpromised ("placement information" generally).
+_GREETING_ENGLISH = (
+    "Hello, I'm the IIT Bhilai AI academic voice assistant. "
+    "I can help with undergraduate rules from the UG Manual, curriculum and credits from "
+    "Courses of Study, 2026-27 calendar dates, and placement and internship procedures from "
+    "the CCPS page, and I'll cite a source for factual answers. "
+    "How can I help you today?"
 )
 
-GREETING_INSTRUCTIONS = (
-    "Introduce yourself in two short spoken sentences, then ask how you can help. "
-    "Say you are the IIT Bhilai AI academic voice assistant and that you can answer questions about "
-    f"{GREETING_TOPICS}. "
-    "Only mention these topics; never claim to know anything beyond them (for example, do not "
-    "mention placement statistics, packages, or other years). "
-    "Also say that you try to cite sources for every factual answer you give. "
-    "Do not use the word 'unofficial'."
-)
+_GREETING_BY_LANGUAGE = {
+    "Hindi": (
+        "नमस्ते, मैं IIT Bhilai का AI शैक्षणिक वॉयस असिस्टेंट हूँ। "
+        "मैं UG Manual के नियमों, Courses of Study के पाठ्यक्रम और क्रेडिट्स, 2026-27 कैलेंडर की "
+        "तारीखों, और CCPS पेज के प्लेसमेंट व इंटर्नशिप प्रक्रियाओं में मदद कर सकता हूँ, और "
+        "तथ्यात्मक जवाबों के साथ स्रोत दूँगा। मैं आपकी कैसे मदद कर सकता हूँ?"
+    ),
+    "Bengali": (
+        "হ্যালো, আমি IIT Bhilai-র AI একাডেমিক ভয়েস অ্যাসিস্ট্যান্ট। "
+        "আমি UG Manual-এর নিয়ম, Courses of Study-এর পাঠ্যক্রম ও ক্রেডিট, ২০২৬-২৭ ক্যালেন্ডারের "
+        "তারিখ, এবং CCPS পেজের প্লেসমেন্ট ও ইন্টার্নশিপ প্রক্রিয়া নিয়ে সাহায্য করতে পারি, আর "
+        "তথ্যভিত্তিক উত্তরে সোর্স উল্লেখ করব। আজ আমি আপনাকে কীভাবে সাহায্য করতে পারি?"
+    ),
+    "Tamil": (
+        "வணக்கம், நான் IIT Bhilai-யின் AI கல்வி குரல் உதவியாளர். "
+        "UG Manual விதிகள், Courses of Study பாடத்திட்டம் மற்றும் கிரெடிட்கள், "
+        "2026-27 காலண்டர் தேதிகள், CCPS பக்கத்தில் உள்ள வேலைவாய்ப்பு மற்றும் பயிற்சி "
+        "நடைமுறைகள் ஆகியவற்றில் நான் உதவ முடியும், உண்மைத் தகவல்களுக்கு ஆதாரத்தை "
+        "மேற்கோள் காட்டுவேன். இன்று உங்களுக்கு எப்படி உதவ முடியும்?"
+    ),
+    "Telugu": (
+        "హలో, నేను IIT Bhilai యొక్క AI విద్యా స్వర సహాయకుడిని. "
+        "UG Manual నియమాలు, Courses of Study పాఠ్యప్రణాళిక మరియు క్రెడిట్లు, "
+        "2026-27 క్యాలెండర్ తేదీలు, CCPS పేజీలోని ప్లేస్‌మెంట్ మరియు ఇంటర్న్‌షిప్ విధానాల "
+        "గురించి నేను సహాయం చేయగలను, వాస్తవ సమాధానాలకు మూలాన్ని సూచిస్తాను. "
+        "ఈరోజు నేను మీకు ఎలా సహాయం చేయగలను?"
+    ),
+    "Marathi": (
+        "नमस्कार, मी IIT Bhilai चा AI शैक्षणिक व्हॉइस असिस्टंट आहे. "
+        "मी UG Manual चे नियम, Courses of Study चा अभ्यासक्रम आणि क्रेडिट्स, "
+        "2026-27 कॅलेंडरच्या तारखा, आणि CCPS पानावरील प्लेसमेंट व इंटर्नशिप "
+        "प्रक्रियांबद्दल मदत करू शकतो, आणि तथ्यात्मक उत्तरांसोबत स्रोत देईन. "
+        "आज मी तुम्हाला कशी मदत करू शकतो?"
+    ),
+}
+
+
+def greeting_text(reply_language: str) -> str:
+    """Fixed spoken greeting for the session's reply language (English default)."""
+    return _GREETING_BY_LANGUAGE.get(reply_language, _GREETING_ENGLISH)
 
 # Contextual second chance for garbled transcripts (used only when retrieval
 # finds nothing): a fast LLM reinterprets the misheard words in domain context,
@@ -508,14 +545,11 @@ class CampusVoiceAgent(Agent):
         return self._rewrite_llm_instance
 
     async def on_enter(self) -> None:
-        instructions = GREETING_INSTRUCTIONS
-        if self._config.reply_language:
-            instructions += (
-                f" Speak entirely in {_reply_style(self._config.reply_language)}."
-                " Write numbers and dates as words, not digits."
-            )
-        await self.session.generate_reply(
-            instructions=instructions,
+        # Scripted greeting via session.say: exact scope wording guaranteed,
+        # zero LLM tokens/latency. Explicit-language sessions get the matching
+        # canned text; auto sessions start in English (mirroring is per-turn).
+        self.session.say(
+            greeting_text(self._config.reply_language),
             allow_interruptions=True,
         )
 
