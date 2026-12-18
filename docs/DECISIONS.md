@@ -71,6 +71,21 @@ This file tracks where current official provider documentation differs from (or 
   (`_shares_enough_tokens`, content tokens, stopwords excluded) rejects rewrites retaining <1/3 of original content
   tokens. Cost is failure-path only (~0.3–1s); successful turns are untouched. Known limit: a pure-Devanagari garble
   rewritten to English would fail the token guard and fall back to ask-to-repeat (same as before this change).
+- **"Bhilai" TTS aspiration has no Deepgram fix; chat-state fixes (18 Dec 2026):**
+  User still heard "bilai" (unaspirated) after the Rohan switch. Measured pronunciation *rates* (5 fresh TTS samples
+  per candidate, raw en-IN STT without keyterm crutch): Rohan plain "Bhilai" → 0/5 exact sentence-initial
+  (Bilai/Billi/Billai/Bilay), 2/5 in "Welcome to IIT…" context; respellings (Bhie-lai, Bheelai, Bhilaai, double-h,
+  Devanagari भिलाई) all worse (0/5, incl. "Delhi"/"Billy"); Meena similar. Conclusion: Flux TTS is generative — the
+  aspirated /bʱ/ is not reliably producible via text+voice choice on Deepgram, and respelling hacks measurably hurt.
+  Plain "Bhilai" + Rohan remains the best Deepgram option; deterministic pronunciation would need a phoneme-capable
+  provider (Cartesia `<<IPA>>` via `text_transforms.replace()`, or Sarvam's pronunciation dictionary) + new API key —
+  deferred pending user decision. Aggravating_ops factor found: two agent workers were registered simultaneously
+  (a stale background worker from debugging + the user's), so calls randomly hit old/new voices.
+  Chat-state fixes from the same transcript: (1) short follow-up turns (≤4 tokens) prepend the previous user question
+  to the retrieval query — previously "That's what" searched alone, failed, and the agent contradicted its own
+  placement-policy answer from the prior turn; (2) meta requests (spell/pronounce/say-a-sentence/repeat) skip
+  retrieval entirely (`is_meta_request`), removing the spurious "One moment." filler + ~3s wait before trivial
+  language-play replies. Substantive turns keep the filler (real retrieval latency).
 - **$200 free credit:**
   Confirmed: Deepgram provides $200 in Pay-As-You-Go credits with no card required and no expiration.
 
