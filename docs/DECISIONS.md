@@ -113,6 +113,16 @@ This file tracks where current official provider documentation differs from (or 
   `ingest/documents.yaml` (same URLs retrieval cites). Remaining known splits: dynamic endpointing adapts after
   observing pauses, so early-session splits can still occur; the contextual follow-up search makes them harmless
   for retrieval correctness.
+- **Sarvam-inspired light redesign + schedule-programs doc (18 Dec 2026):**
+  UI restyled after sarvam.ai's design language (studied from the live site's markup, no assets copied): light mist
+  background `#FBFBFD`, ink navy `#1E2033` gradient pill buttons, indigo hairline eyebrows with gradient fades,
+  serif display headings (Fraunces via `next/font`, body Inter — standing in for Sarvam's proprietary Matter/Season
+  Mix), soft indigo radial hero glow, white cards with slate-200 borders. Applied to homepage (rewritten as a
+  Sarvam-style hero with language chips + official-docs card list), voice room, text chat, source cards, help
+  request box, and about page; admin console intentionally untouched. Verified via screenshots of `/`, `/a/academic`,
+  `/about`. Also added IIT Bhilai "New Schedule of Programs"
+  (iitbhilai.ac.in/index.php?pid=new_schedule_programs) to the homepage links and `ingest/documents.yaml`
+  (citable after next ingest run).
 - **$200 free credit:**
   Confirmed: Deepgram provides $200 in Pay-As-You-Go credits with no card required and no expiration.
 
