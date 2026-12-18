@@ -8,6 +8,7 @@ import re
 import difflib
 import time
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 import aiohttp
@@ -101,12 +102,19 @@ def strip_institute_for_search(text: str) -> str:
 # both FTS matching and the query embedding direction.
 _HOLIDAY_SYNONYMS = {
     "puja": "durga puja dussehra vijaya dashami mid-semester break",
+    "pujo": "durga puja dussehra vijaya dashami mid-semester break",
+    "durga puja": "dussehra vijaya dashami mid-semester break",
     "dussehra": "vijaya dashami puja mid-semester break",
     "dussehara": "vijaya dashami puja mid-semester break",
     "deepavali": "diwali",
     "diwali": "deepavali",
     "eid": "id-ul-fitr id-ul-zuha bakrid",
     "bakrid": "eid id-ul-zuha",
+    "holiday": "institute holidays complete list",
+    "holidays": "institute holidays complete list",
+    "leave": "absence from institute vacation break",
+    "leave policy": "absence from institute vacation intra-semester break inter-semester break",
+    "minimum cgpa": "eligible for the award of btech degree",
     # Corpus-verified document phrases (calendar rows / UG Manual 2.5.2):
     # users say short/colloquial forms, documents say the long official ones.
     "midsem": "mid-semester examinations break",
@@ -127,13 +135,23 @@ _HOLIDAY_SYNONYMS = {
 }
 
 
+_SPECIFIC_FESTIVAL_RE = re.compile(
+    r"\b(?:puja|pujo|durga\s+puja|dussehra|dussehara|diwali|deepavali|eid|bakrid|holi|christmas)\b",
+    re.IGNORECASE,
+)
+
+
 def expand_search_synonyms(text: str) -> str:
-    """Append curated holiday synonym terms so colloquial queries still match."""
+    """Append curated holiday/leave synonym terms and current year for 'this year' queries."""
+    has_festival = bool(_SPECIFIC_FESTIVAL_RE.search(text))
     extra = [
         synonyms
         for term, synonyms in _HOLIDAY_SYNONYMS.items()
-        if re.search(rf"\b{re.escape(term)}\b", text, re.IGNORECASE)
+        if not (has_festival and term in ("vacation", "vacations"))
+        and re.search(rf"\b{re.escape(term)}\b", text, re.IGNORECASE)
     ]
+    if re.search(r"\b(?:this|current)\s+year\b", text, re.IGNORECASE):
+        extra.append(str(datetime.now().year))
     return f"{text} {' '.join(extra)}" if extra else text
 
 
@@ -203,6 +221,8 @@ class SourceItem:
     content: str
     cosine_similarity: float | None = None
     rrf_score: float = 0.0
+    applies_to: str | None = None
+    academic_year: str | None = None
 
     def to_client_dict(self) -> dict[str, object]:
         return {
@@ -238,8 +258,13 @@ def make_snippet(content: str, max_chars: int = 240) -> str:
 def format_sources_block(sources: list[SourceItem]) -> str:
     blocks: list[str] = []
     for src in sources:
-        page_label = f"page {src.page}" if src.page is not None else "webpage"
-        blocks.append(f"[{src.id}] ({src.title}, {page_label})\n{src.content}")
+        meta_parts: list[str] = [src.title]
+        if src.applies_to and src.applies_to.lower() not in ("all", "unconfirmed"):
+            meta_parts.append(f"applies to: {src.applies_to}")
+        if src.academic_year and src.academic_year.lower() != "current":
+            meta_parts.append(src.academic_year)
+        meta_parts.append(f"page {src.page}" if src.page is not None else "webpage")
+        blocks.append(f"[{src.id}] ({', '.join(meta_parts)})\n{src.content}")
     return "\n\n---\n\n".join(blocks)
 
 
@@ -515,6 +540,8 @@ async def retrieve_sources(
     for idx, row in enumerate(rows, start=1):
         title = str(row[2])
         official_url = str(row[3])
+        applies_to = str(row[5]) if row[5] is not None else None
+        academic_year = str(row[6]) if row[6] is not None else None
         page = int(row[7]) if row[7] is not None else None
         content = str(row[9])
         cos_sim = float(row[10]) if row[10] is not None else None
@@ -529,6 +556,8 @@ async def retrieve_sources(
                 content=content,
                 cosine_similarity=cos_sim,
                 rrf_score=rrf_score,
+                applies_to=applies_to,
+                academic_year=academic_year,
             )
         )
 

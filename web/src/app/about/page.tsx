@@ -41,7 +41,7 @@ export default function AboutPage() {
             Python Agent Worker (one job per session)
               VAD (Silero) -> TurnDetector -> STT (Deepgram Nova-3 multi)
               -> on_user_turn_completed (Neon pgvector + FTS RRF search)
-              -> LLM (Groq gpt-oss-120b -> gpt-oss-20b fallback)
+              -> LLM (Groq gpt-oss-20b -> gpt-oss-120b -> Gemini Flash-Lite fallback)
               -> TTS (Deepgram Flux TTS) + LiveKit DataChannel citations
                   |
                   +--> Redis Streams (call-events) --> In-process DB Consumer --> Neon Postgres`}</pre>
@@ -68,7 +68,7 @@ export default function AboutPage() {
               Grounding &amp; Durability
             </h2>
             <ul className="text-xs text-slate-600 space-y-1.5 list-disc pl-4">
-              <li>Hybrid retrieval: top-20 pgvector cosine (768-dim Gemini Embedding 2) + top-20 Postgres FTS merged via RRF.</li>
+              <li>Hybrid retrieval: top-20 pgvector cosine (768-dim Cloudflare bge-base-en-v1.5) + top-20 Postgres FTS merged via RRF (with FTS fallback).</li>
               <li>Code-only citations: LLM emits <code>[S1]..[S3]</code>; server attaches verified URLs and page numbers.</li>
               <li>DB outage resilience: transcripts queue in Redis Streams (<code>XAUTOCLAIM</code> + <code>on conflict do nothing</code>) and never block speech.</li>
               <li>Privacy: no audio storage, hashed IPs only, 30-day transcript purge support.</li>

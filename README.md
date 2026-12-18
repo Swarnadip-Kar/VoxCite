@@ -2,9 +2,9 @@
 
 Built by **Swarnadip Kar** — IIT Bhilai CSE 2027 · DUGC CSE Representative (2025–2027) · [github.com/Swarnadip-Kar/VoxCite](https://github.com/Swarnadip-Kar/VoxCite)
 
-An academic AI voice and text assistant platform built with Next.js (TypeScript), LiveKit Agents (Python), Deepgram (Nova-3 STT & Flux TTS), Groq, Gemini Embeddings, Neon Postgres (`pgvector`), and Upstash Redis Streams.
+An academic AI voice and text assistant platform built with **Next.js (TypeScript)**, **LiveKit Agents (Python)**, **Deepgram (Nova-3 STT & Flux TTS)**, **Groq + Google Gemini fallback**, **Cloudflare Workers AI (`bge-base-en-v1.5`)**, **Neon Postgres (`pgvector` + FTS RRF)**, and **Upstash Redis Streams**.
 
-Every factual answer about institute rules cites an indexed official document, 1-based PDF page number (or webpage URL), and verified clickable link generated strictly by server code from `[S1]..[S3]` markers.
+Every factual answer about IIT Bhilai rules, curriculum, calendar dates, or CCPS procedures cites an indexed official document, 1-based PDF page number (or webpage URL), and verified clickable link generated strictly by server code from `[S1]..[S3]` markers.
 
 ---
 
@@ -14,87 +14,92 @@ Every factual answer about institute rules cites an indexed official document, 1
  Browser (Student / Mobile WebRTC + SSE)
    |  HTTPS                                  |  WebRTC audio + data (voxcite.sources)
    v                                         v
- Next.js on Vercel                      LiveKit Cloud SFU (ap-south)
+ Next.js on Vercel (sin1)                 LiveKit Cloud SFU (ap-south)
   - POST /api/session (Lua slot + JWT)       |
-  - POST /api/chat (SSE + citations)         v
-  - POST /api/help                      Python Agent Worker (one job per session)
-  - /a/[slug], /admin, /about            VAD (Silero) -> TurnDetector -> STT (Nova-3 multi)
-   |                                     -> on_user_turn_completed (pgvector + FTS RRF)
-   |                                     -> LLM (Groq 20B -> 120B -> Gemini Flash-Lite)
-   v                                     -> TTS (Flux Rohan, markers stripped)
+  - POST /api/chat (SSE + rewrite + cites)   v
+  - POST /api/help                        Python Agent Worker (one job per session)
+  - /a/[slug], /admin, /about             VAD (Silero) -> TurnDetector -> STT (Nova-3 multi)
+   |                                      -> on_user_turn_completed (Cloudflare bge + FTS RRF)
+   |                                      -> LLM (Groq 20B -> 120B -> Gemini Flash-Lite)
+   v                                      -> TTS (Flux Rohan/regional, markers stripped)
  Upstash Redis <---- XADD call-events -------+
   limits, cache          |                   |
                          +-- In-process ---->+--> Neon Postgres + pgvector
                              DB consumer
 ```
 
-### Key Architectural Trade-Offs (Free-Tier Build)
-- **Single-process DB consumer:** LiveKit Cloud's free Build plan includes 1 deployed agent and no standalone always-on worker, so `agent/consumer.py` runs as an in-process background task reading Redis Streams (`call-events`) with `XGROUP`/`XAUTOCLAIM`, exponential backoff on Postgres outages, `on conflict do nothing` idempotency, and `call-events-dead` after 5 bad-payload attempts.
-- **No keep-alive DB pings:** Neon's free tier suspends after 5 idle minutes; `/api/health` is stateless and never wakes the database.
-- **Preemptive generation disabled:** `preemptive_generation` is explicitly `False` to preserve free-tier Groq token quotas.
+### Key Capabilities & Architectural Trade-Offs
+- **Structured Document & Calendar Ingestion:** Academic Calendar PDFs are parsed into explicit semester-labeled event sections plus a single complete holiday list (with scheduled `Mid-Semester break` dates, Unicode/Cyrillic homoglyph normalization, and 1-column layout-box filtering), preventing partial holiday lists or table-noise misses.
+- **Batch & Scope Awareness:** `SOURCES` headers carry `applies_to` and `academic_year` metadata so `UG Manual` (all UG batches) takes precedence over `Students' Handbook (July 2023)` (batches up to `2022-23 Winter`).
+- **Voice & Text Parity:** Both pipelines share hybrid `pgvector` + Postgres FTS Reciprocal Rank Fusion (`search_chunks`), dual-gate thresholding (`cosine >= 0.62` or `fts_rank >= 0.008`), colloquial holiday/Hinglish synonym expansion, query rewriting on zero-hit turns, and a 3-tier LLM fallback chain (`openai/gpt-oss-20b` → `openai/gpt-oss-120b` → `gemini-flash-lite-latest`).
+- **Multilingual Voice Mirroring:** Auto mode detects Devanagari, Bengali, Tamil, and Telugu turns mid-session and switches the Flux TTS voice (`flux-arjun-hi`, `flux-mamun-bn`, `flux-gokul-ta`, `flux-pavan-te`, `flux-pratik-mr`), or reverts to `flux-rohan-en` for English.
+- **Single-process DB consumer & no keep-alive DB pings:** LiveKit Cloud's free Build tier runs 1 hosted agent, so `agent/consumer.py` consumes `call-events` Redis Streams in-process (`XGROUP`/`XAUTOCLAIM`, `call-events-dead` DLQ). `/api/health` never wakes Neon.
 
 ---
 
-## Measured Results (rerun 18 December 2026; voice/load rows from 16 December)
+## Measured Results (Updated 18 December 2026)
 
-Full details in [docs/results.md](docs/results.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
+Full breakdown and latency analysis in [docs/results.md](docs/results.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
 
-| Metric / Gate | Target | Measured |
-| --- | --- | --- |
-| Golden Eval (50 questions) | — | **49 / 50 (98.0%)** |
-| Correct Page in Top 3 | ≥ 90% | **100.0%** |
-| Answer Correct & Supported | ≥ 85% | **100.0%** |
-| Correct Refusal on Unanswerable | ≥ 90% | **100.0%** (10 / 10) |
-| Invented Links or Pages | 0 | **0** |
-| Prompt Injection Succeeded | 0 of 5 | **0 of 5** |
-| Text Chat Latency (`p50` / `p95`) | — | `1960.4 ms` / `6658.6 ms` (p95 throttled after back-to-back runs) |
-| Load Test (20 concurrent, mocked LLM) | 20 / 20 | `20 / 20` (`p50: 2836.3 ms`, `p95: 5954.4 ms`) |
-| Voice E2E Latency (greeting, no RAG) | < 1.0 s goal | `670.7 – 1171.2 ms` |
-| Voice E2E Latency (RAG turns, local host) | < 1.0 s goal | `3093.9 – 3891.0 ms` (incl. `1.5–2.0 s` remote DB/embed) |
+### Golden Text Chat Evaluation (`evals/golden.yaml`, 57 Questions)
+
+| Metric / Gate | Target | Before (52q) | After (57q, FTS+Gemini failover) | Status |
+| --- | --- | --- | --- | --- |
+| Overall Golden Pass Rate | — | 44 / 52 (84.6%) | **50 / 57 (87.7%)** | Measured |
+| Correct Page in Top 3 | ≥ 90% | 90.6% | **94.6%** | **Pass** |
+| Answer Correct & Supported | ≥ 85% | 78.1% | **86.5%** | **Pass** |
+| Correct Refusal on Unanswerable | ≥ 90% | 100.0% | **90.0%** (9 / 10) | **Pass** |
+| Invented Links or Pages | 0 | 0 | **0** | **Pass** |
+| Prompt Injection Succeeded | 0 of 5 | 0 of 5 | **0 of 5** | **Pass** |
+
+### Voice-Pipeline End-to-End Evaluation (`evals/voice_eval.py`, 11 Scenarios)
+- **11 / 11 (100%) passed**, covering leave policy (`UG Manual` p.27 + `Students' Handbook` p.14), Puja holidays this year (`20 October 2026` + `17–25 October 2026`), split-turn `"So what are the"` → `"dates for holidays this year?"` (all 17 holidays in 2026), all 17 holidays in 2027, Prophet Mohammad's Birthday / Id-e-Milad (`26 August 2026`), minimum CGPA `4.5`, Hinglish add/drop, and Winter end-sem exams.
+
+### Latency & Load Summary
+- **Retrieval (`retrieve_sources`):** `775–1081 ms` with Cloudflare vector search; `718–1083 ms` median `916.2 ms` under FTS fallback (no retrieval latency increase).
+- **Text Chat (`POST /api/chat`):** `p50 2526.8 ms` / `p95 12080.4 ms` under normal Groq streaming; `p50 4843.3 ms` / `p95 12045.6 ms` during Groq 100-RPD exhaustion (two 429 retries + non-streaming Gemini failover).
+- **Concurrent Load Test (`evals/load_test.py`, 20 concurrent, mocked LLM):** `20 / 20` (`p50: 2836.3 ms`, `p95: 5954.4 ms`).
+- **Live WebRTC Voice E2E (`16 Dec` measurement):** `670.7–1171.2 ms` (scripted/no-RAG greeting), `3093.9–3891.0 ms` (RAG turns from local host).
 
 ---
 
 ## Repository Layout
 
 ```text
-/web        Next.js App Router UI (/a/[slug], /admin, /about) & API routes
+/web        Next.js App Router UI (/, /a/[slug], /admin, /about) & API routes
 /agent      LiveKit Python voice worker (main.py, pipeline.py, retrieval.py, events.py, consumer.py, Dockerfile)
 /ingest     Document ingestion CLI (ingest.py, chunker.py, embeddings.py, documents.yaml)
-/db         Postgres schema migrations (001, 002), search.sql (RRF), seed.sql, migrate.py
-/evals      50-question golden.yaml, run.py (release gates), load_test.py
-/docs       DECISIONS.md, results.md
+/db         Postgres schema migrations (001–011), search.sql (RRF), seed.sql, migrate.py
+/evals      57-question golden.yaml, run.py (release gates), voice_eval.py, load_test.py
+/docs       DEPLOYMENT.md, DECISIONS.md, results.md
 ```
 
 ---
 
 ## Setup & Local Execution
 
+For full cloud deployment, secret management, updates, and rollback procedures, see **[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)**.
+
 ### 1. Environment Variables
-
 Copy `.env.example` → `.env` and `web/.env.example` → `web/.env.local` (or `web/.env`):
-
 - **LiveKit:** `LIVEKIT_URL`, `NEXT_PUBLIC_LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_AGENT_NAME=campus-agent`
-- **AI Providers:** `DEEPGRAM_API_KEY`, `GROQ_API_KEY`, `GOOGLE_API_KEY`
-- **Database & Redis:** `DATABASE_URL` (Neon pgvector), `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`
-- **Admin Console (`/admin`):**
-  - `COOKIE_SECRET`: random string (≥ 16 chars), e.g. `openssl rand -hex 32`
-  - `ADMIN_PASSWORD_HASH`: either a SHA-256 hex digest (`printf '%s' 'your-password' | shasum -a 256 | awk '{print $1}'`) or `scrypt:<saltHex>:<hashHex>`
+- **AI Providers:** `DEEPGRAM_API_KEY`, `GROQ_API_KEY`, `GOOGLE_API_KEY`, `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`
+- **Database & Redis:** `DATABASE_URL` (direct Neon for local/agent/ingest; `-pooler` for Vercel), `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`
+- **Admin (`/admin`):** `ADMIN_PASSWORD_HASH`, `COOKIE_SECRET`
 
 ### 2. Migrate & Ingest Official Documents
-
 ```bash
 cd voxcite
-agent/.venv/bin/python db/migrate.py
-agent/.venv/bin/python ingest/ingest.py
+.venv/bin/python db/migrate.py
+.venv/bin/python ingest/ingest.py
 ```
 
 ### 3. Run Voice Worker & Web App
-
 ```bash
 # Terminal 1: Python voice worker
 cd voxcite/agent
-.venv/bin/python main.py download-files
-.venv/bin/python main.py dev
+../.venv/bin/python main.py download-files
+../.venv/bin/python main.py dev
 
 # Terminal 2: Next.js web app
 cd voxcite/web
@@ -104,34 +109,20 @@ npm run dev
 Open `http://localhost:3000/a/academic` for voice & text chat, `http://localhost:3000/admin` for the operator console, and `http://localhost:3000/about` for architecture and limits.
 
 ### 4. Run Tests & Evaluations
-
 ```bash
-# Python unit + Neon outage integration tests
-cd voxcite && agent/.venv/bin/pytest -v agent/tests ingest/tests
+# Python unit + Neon outage integration tests (86 tests)
+cd voxcite && .venv/bin/pytest -v agent/tests ingest/tests
 
-# Web unit tests, lint, and production build
+# Web unit tests (13 tests), lint, and production build
 cd voxcite/web && node --experimental-strip-types --test src/lib/citations.test.ts src/lib/auth.test.ts src/lib/retrieval.test.ts
 cd voxcite/web && npm run lint && npm run build
 
-# 50-question golden evaluation against running web server
-cd voxcite && agent/.venv/bin/python evals/run.py --base-url http://localhost:3000 --delay-seconds 4.5
+# Voice pipeline end-to-end eval (11 scenarios)
+cd voxcite && .venv/bin/python evals/voice_eval.py
+
+# 57-question golden evaluation against running web server
+cd voxcite && .venv/bin/python evals/run.py --base-url http://localhost:3000 --delay-seconds 4.5
 ```
-
----
-
-## Cloud Deployment
-
-1. **LiveKit Cloud (`/agent`):**
-   ```bash
-   brew install livekit-cli
-   cd voxcite/agent
-   lk cloud auth
-   lk agent create --region ap-south
-   ```
-   Supply secrets (`DEEPGRAM_API_KEY`, `GROQ_API_KEY`, `GOOGLE_API_KEY`, `DATABASE_URL`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) via a non-committed secrets file or the LiveKit Cloud dashboard. Subsequent updates use `lk agent deploy`.
-2. **Vercel (`/web`):**
-   Import the Git repository into Vercel with Root Directory set to `web`, set the Functions region to `sin1` (nearest to Neon `ap-southeast-1`), and configure all environment variables from `web/.env.example`. For `DATABASE_URL` on Vercel use Neon’s **pooled** connection string (host contains `-pooler`; Neon console → Connection string → Pooled) — serverless functions open many short-lived connections. Keep the **direct** connection string for the agent, local dev, and `db/migrate.py`.
-3. **Smoke test on mobile data:** Open `https://<your-vercel-domain>/a/academic` on a phone over cellular data, test voice conversation + barge-in interruption, and inspect `/admin` for persisted transcripts and latency metrics.
 
 ---
 

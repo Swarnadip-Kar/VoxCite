@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildSourceUrl,
+  isNotFoundRefusal,
   isRefusalOrClarification,
   parseCitationMarkers,
   stripCitationMarkersForSpeech,
@@ -97,6 +98,14 @@ test("isRefusalOrClarification detects safe refusals", () => {
   assert.equal(
     isRefusalOrClarification("I could not find that in the documents."),
     true,
+  );
+  assert.equal(
+    isNotFoundRefusal("I could not find that in the documents [S1]."),
+    true,
+  );
+  assert.equal(
+    isNotFoundRefusal("Which admission batch are you in?"),
+    false,
   );
   assert.equal(
     isRefusalOrClarification("Minimum CGPA is 4.5."),

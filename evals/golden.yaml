@@ -382,3 +382,41 @@ questions:
     expected_pages: [1, 27]
     expected_facts: ["mid-semester break", "inter-semester"]
     fact_mode: "any"
+
+  - id: q53
+    category: factual
+    question: "What is the leave policy for undergraduate students at IIT Bhilai?"
+    expected_doc: "UG Manual"
+    expected_page: 27
+    expected_facts: ["9", "nine"]
+    fact_mode: "any"
+
+  - id: q54
+    category: factual
+    question: "I want to know what is the date for Puja holidays this year."
+    expected_doc: "Academic Calendar 2026-27 Monsoon"
+    expected_page: 1
+    expected_facts: ["20 october 2026", "17 october 2026"]
+    fact_mode: "any"
+
+  - id: q55
+    category: factual
+    question: "So what are the dates for holidays this year?"
+    expected_doc: "Academic Calendar 2026-27 Monsoon"
+    expected_page: 1
+    expected_facts: ["republic day", "holi", "independence day", "dussehra", "diwali", "christmas"]
+
+  - id: q56
+    category: factual
+    question: "What are the holidays in 2027?"
+    expected_doc: "Academic Calendar 2026-27 Winter & Summer"
+    expected_page: 1
+    expected_facts: ["republic day", "holi", "independence day", "diwali", "christmas"]
+
+  - id: q57
+    category: factual
+    question: "When is Prophet Mohammad's Birthday or Id-e-Milad in 2026?"
+    expected_doc: "Academic Calendar 2026-27 Monsoon"
+    expected_page: 1
+    expected_facts: ["26 august 2026", "26/08/2026"]
+    fact_mode: "any"

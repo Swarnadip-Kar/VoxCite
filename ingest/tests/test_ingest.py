@@ -51,27 +51,93 @@ def test_chunk_pages_never_crosses_page_boundaries_and_prefixes() -> None:
     assert len(tail_tokens & head_tokens) > 0
 
 
-def test_chunk_pages_splits_calendar_holiday_list_per_holiday() -> None:
-    # A year of holidays in one chunk dilutes retrieval for any single
-    # festival; each holiday must become its own chunk (reported live miss:
-    # "Puja vacation" never retrieved the Dussehra holiday).
+def test_chunk_pages_keeps_complete_holiday_list_together() -> None:
+    # Splitting each holiday into its own micro-chunk caused top-k=3 retrieval
+    # on "what are the holidays this year?" to return only 3 holidays out of 17.
+    # Keeping all holidays together in one clean summary chunk fixes both full-list
+    # and individual festival queries without swallowing subsequent notes/tables.
     text = (
-        "Events table here. Holidays in this period: Republic Day (26 January 2026 Monday), "
+        "Events table here.\n"
+        "Holidays in this period: Republic Day (26 January 2026 Monday), "
         "Holi (4 March 2026 Wednesday), Dussehra / Vijaya Dashmi (20 October 2026 Tuesday), "
-        "Christmas (25 December 2026 Friday). Vacation period for faculty members: notes."
+        "Christmas (25 December 2026 Friday).\n"
+        "10 Vacation period for faculty members: notes."
     )
-    pages = [ExtractedPage(page=1, heading="1 Reporting", text=text)]
+    pages = [ExtractedPage(page=1, heading="1. Reporting", text=text)]
     chunks = chunk_pages("Academic Calendar 2026-27 Monsoon", pages)
 
-    dussehra = [c for c in chunks if "Dussehra" in c.content]
-    assert len(dussehra) == 1
-    assert "Holi (" not in dussehra[0].content and "Christmas (" not in dussehra[0].content
-    assert dussehra[0].heading == "Holidays in this period"
-    assert dussehra[0].page == 1
-    # The dense list no longer sits inside the main events chunk.
-    main_chunks = [c for c in chunks if c.heading != "Holidays in this period"]
+    holiday_chunks = [c for c in chunks if "Holidays in" in (c.heading or "")]
+    assert len(holiday_chunks) == 1
+    hc = holiday_chunks[0]
+    assert "4 institute holidays in 2026" in hc.content
+    assert "Republic Day" in hc.content
+    assert "Holi" in hc.content
+    assert "Dussehra / Vijaya Dashmi" in hc.content
+    assert "Christmas" in hc.content
+    assert "Vacation period for faculty members" not in hc.content
+    assert hc.page == 1
+
+    main_chunks = [c for c in chunks if "Holidays in" not in (c.heading or "")]
     assert all("Dussehra / Vijaya Dashmi (20 October" not in c.content for c in main_chunks)
     assert any("Events table here" in c.content for c in main_chunks)
+    assert any("Vacation period for faculty members" in c.content for c in main_chunks)
+
+
+def test_structured_calendar_and_unicode_normalization() -> None:
+    from chunker import _format_academic_calendar_page, normalize_pdf_text
+
+    # Cyrillic homoglyphs ("PROРНЕТ МОНAMMAD'S") and Unicode hyphens ("Mid‐Semester", "A–")
+    cleaned = normalize_pdf_text("Mid\u2010Semester break, A\u2013 grade, and PRO\u0420\u041dET \u041c\u041e\u041dAMMAD'S")
+    assert cleaned == "Mid-Semester break, A- grade, and PROPHET MOHAMMAD'S"
+
+    schedule = [
+        ["Semester", "", "2025-26 Winter", "2026-27 Monsoon"],
+        ["S.No", "Event", "Date(Day)", "Date(Day)"],
+        ["10", "Mid\u2010Semester break", "28/02/2026(Sat)-08/03/2026(Sun)", "17/10/2026(Sat)-25/10/2026(Sun)"],
+    ]
+    notes = [
+        ["S.No", "Notes"],
+        ["9", "Holidays in this period: Republic Day (26 January 2026 Monday), PRO\u0420\u041dET \u041c\u041e\u041dAMMAD'S BIRTHDAY (26 August 2026 Wednesday), Dussehra / Vijaya Dashmi (20 October 2026 Tuesday)."],
+        ["10", "Vacation period for faculty members."],
+    ]
+    formatted = _format_academic_calendar_page("Academic Calendar", [schedule, notes])
+    assert formatted is not None
+    chunks = chunk_pages(
+        "Academic Calendar 2026-27 Monsoon",
+        [ExtractedPage(page=1, heading="Academic Calendar", text=formatted, has_table=True)],
+    )
+    assert len(chunks) == 3
+    events_chunk = next(c for c in chunks if "Events" in (c.heading or ""))
+    assert "2026-27 Monsoon: 17/10/2026(Sat)-25/10/2026(Sun)" in events_chunk.content
+    holidays_chunk = next(c for c in chunks if "Holidays in 2026" in (c.heading or ""))
+    assert "PROPHET MOHAMMAD'S BIRTHDAY" in holidays_chunk.content
+    assert "3 institute holidays in 2026" in holidays_chunk.content
+    assert "Dussehra / Vijaya Dashmi" in holidays_chunk.content
+
+
+def test_is_real_table_skips_one_column_layout_boxes() -> None:
+    from chunker import _is_real_table
+
+    assert _is_real_table([["Boxed paragraph line 1"], ["Boxed paragraph line 2"]]) is False
+    assert _is_real_table([["Program", "Credits"], ["BTech", "144"]]) is True
+
+
+def test_chunk_pages_splits_numbered_regulation_sections() -> None:
+    # A page with distinct subsections (like UG Manual p.27: 2.5.2 + 2.5.3 vs 2.6)
+    # should separate unrelated trailing sections when large enough.
+    leave_words = " ".join(f"leave{i}" for i in range(95))
+    mentor_words = " ".join(f"mentor{i}" for i in range(95))
+    body = (
+        f"2.5.2 Vacation\nShort break note.\n"
+        f"2.5.3 Absence from institute\n{leave_words}\n"
+        f"2.6 Mentoring & Statutory Support\n{mentor_words}"
+    )
+    chunks = chunk_pages("UG Manual", [ExtractedPage(page=27, heading="2.5.2 Vacation", text=body)])
+    leave_chunks = [c for c in chunks if "leave0" in c.content]
+    mentor_chunks = [c for c in chunks if "mentor0" in c.content]
+    assert leave_chunks and mentor_chunks
+    assert all("mentor0" not in c.content for c in leave_chunks)
+    assert all("leave0" not in c.content for c in mentor_chunks)
 
 
 def test_extract_html_pages_strips_nav_and_returns_null_page() -> None:

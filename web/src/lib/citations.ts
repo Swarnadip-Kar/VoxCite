@@ -35,7 +35,7 @@ export function buildSourceUrl(officialUrl: string, page: number | null): string
   return officialUrl;
 }
 
-export function isRefusalOrClarification(text: string): boolean {
+export function isNotFoundRefusal(text: string): boolean {
   const lower = text.toLowerCase();
   return (
     lower.includes("could not find") ||
@@ -44,7 +44,14 @@ export function isRefusalOrClarification(text: string): boolean {
     lower.includes("not found in") ||
     lower.includes("do not have") ||
     lower.includes("don't have") ||
-    lower.includes("don’t have") ||
+    lower.includes("don’t have")
+  );
+}
+
+export function isRefusalOrClarification(text: string): boolean {
+  const lower = text.toLowerCase();
+  return (
+    isNotFoundRefusal(text) ||
     lower.includes("admission batch") ||
     lower.includes("academic year") ||
     lower.includes("which batch") ||

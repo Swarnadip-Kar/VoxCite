@@ -8,6 +8,8 @@ export interface RetrievedSource extends SourceItem {
   content: string;
   cosineSimilarity: number | null;
   rrfScore: number;
+  appliesTo?: string | null;
+  academicYear?: string | null;
 }
 
 export interface RetrievalOutcome {
@@ -89,6 +91,8 @@ const sources: RetrievedSource[] = rows.map((row, idx) => ({
       content: row.content,
       cosineSimilarity: row.cosine_similarity,
       rrfScore: row.rrf_score,
+      appliesTo: row.applies_to,
+      academicYear: row.academic_year,
     }));
 
     return {
@@ -109,8 +113,15 @@ const sources: RetrievedSource[] = rows.map((row, idx) => ({
 export function formatSourcesPromptBlock(sources: RetrievedSource[]): string {
   return sources
     .map((s) => {
-      const pageLabel = s.page !== null ? `page ${s.page}` : "webpage";
-      return `[${s.id}] (${s.title}, ${pageLabel})\n${s.content}`;
+      const meta: string[] = [s.title];
+      if (s.appliesTo && !["all", "unconfirmed"].includes(s.appliesTo.toLowerCase())) {
+        meta.push(`applies to: ${s.appliesTo}`);
+      }
+      if (s.academicYear && s.academicYear.toLowerCase() !== "current") {
+        meta.push(s.academicYear);
+      }
+      meta.push(s.page !== null ? `page ${s.page}` : "webpage");
+      return `[${s.id}] (${meta.join(", ")})\n${s.content}`;
     })
     .join("\n\n---\n\n");
 }

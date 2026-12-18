@@ -265,6 +265,10 @@ def test_shares_enough_tokens_guard() -> None:
     assert _shares_enough_tokens(
         "what is the ad drop window for courses", "What is the add/drop window for courses?"
     )
+    assert _shares_enough_tokens(
+        "Course add ya drop karne ka time kitne din ka hota hai?",
+        "How many days is the add/drop window for courses?",
+    )
     assert not _shares_enough_tokens(
         "tera is a bad manner", "What is the minimum CGPA required for a BTech degree?"
     )
@@ -342,12 +346,18 @@ def test_expand_search_synonyms_for_holiday_terms() -> None:
     assert "puja vacation" in expanded  # original words preserved for FTS/vector
     assert "dussehra" in expanded and "vijaya dashami" in expanded
     assert "mid-semester break" in expanded
+    assert "intra-semester" not in expanded  # festival query must not pull UG Manual terminology
     assert "deepavali" in expand_search_synonyms("diwali 2026 date")
-    assert expand_search_synonyms("minimum cgpa for btech") == "minimum cgpa for btech"
+    assert expand_search_synonyms("hostel mess menu") == "hostel mess menu"
+    assert "eligible for the award of btech degree" in expand_search_synonyms("minimum cgpa for btech")
     # Terminology miss (eval q52): bare "vacations" must pull in the official
     # calendar/manual terms so the answering chunk outranks per-holiday chunks.
     expanded = expand_search_synonyms("what are the vacations called in the 2026-27 academic calendar?")
     assert "mid-semester break" in expanded and "inter-semester vacation" in expanded
+    this_year = expand_search_synonyms("dates for holidays this year?")
+    assert "institute holidays complete list" in this_year
+    assert str(__import__("datetime").datetime.now().year) in this_year
+    assert "absence from institute" in expand_search_synonyms("leave policy")
 
 
 def test_source_question_and_followup_cue_detectors() -> None:
@@ -592,3 +602,56 @@ async def test_hallucinated_rewrite_is_not_retried(monkeypatch) -> None:
 
     assert len(calls) == 1  # hallucinated rewrite rejected by token-overlap guard
     assert not agent.last_turn_sources
+
+
+@pytest.mark.asyncio
+async def test_split_fragment_followup_expands_search(monkeypatch) -> None:
+    captured: list[str] = []
+
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        captured.append(query)
+        return _found_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig())
+    ctx = llm.ChatContext()
+    ctx.add_message(role="user", content="So what are the")
+    ctx.add_message(role="user", content="dates for holidays this year?")
+    await agent.on_user_turn_completed(
+        ctx, SimpleNamespace(text_content="dates for holidays this year?")
+    )
+
+    assert captured and captured[0] == "So what are the dates for holidays this year"
+
+
+def test_format_sources_block_surfaces_applicability_and_year() -> None:
+    from retrieval import format_sources_block
+
+    block = format_sources_block(
+        [
+            SourceItem(
+                id="S1",
+                title="Students' Handbook (July 2023)",
+                page=14,
+                url="https://example.test/hb#page=14",
+                snippet="Leave",
+                content="Leave rules",
+                applies_to="up to 2022-23 Winter",
+                academic_year="2023-24",
+            )
+        ]
+    )
+    assert "applies to: up to 2022-23 Winter" in block
+    assert "2023-24" in block
+    assert "page 14" in block
+
+
+def test_build_llm_adds_gemini_fallback_when_google_key_present(monkeypatch) -> None:
+    from pipeline import build_llm
+
+    monkeypatch.setenv("GROQ_API_KEY", "dummy-groq")
+    monkeypatch.setenv("GOOGLE_API_KEY", "dummy-google")
+    monkeypatch.setenv("LLM_GEMINI_FALLBACK", "gemini-flash-lite-latest")
+    adapter = build_llm(AgentConfig())
+    assert isinstance(adapter, llm.FallbackAdapter)
+    assert len(adapter._llm_instances) == 3

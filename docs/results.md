@@ -1,25 +1,30 @@
 # Measured Results & Release Gates (`voxcite`)
 
-Recorded: 16 December 2026; golden eval reruns 18 December 2026 (branch `fix/indian-english-stt`, pre-merge) and later 18 December 2026 after the Cloudflare embeddings switch (52-question set).
+Recorded: 16 December 2026; updated 18 December 2026 after PDF calendar/section chunking, synonym/applicability improvements, and web-chat query-rewrite/refusal fixes (57-question set).
 
-All measurements below were collected against the live Neon Postgres (`pgvector`), Upstash Redis, Cloudflare Workers AI `bge-base-en-v1.5` embeddings (Gemini Embedding 2 until 18 Dec 2026, retired after free-tier HTTP 429 quota exhaustion — see `DECISIONS.md §1.5`), Groq (`openai/gpt-oss-120b` → `openai/gpt-oss-20b` → `gemini-flash-lite-latest` on 16 Dec; roles swapped to 20B primary on 18 Dec), Deepgram (Nova-3 / Aura-2 on 16 Dec; Flux TTS from 18 Dec), and LiveKit Cloud (`India South` / `ap-south`) stack from a local development host in India.
+All measurements below were collected against the live Neon Postgres (`pgvector`), Upstash Redis, Cloudflare Workers AI `bge-base-en-v1.5` embeddings (falling back to Postgres FTS when Cloudflare daily neurons hit HTTP 429), Groq (`openai/gpt-oss-20b` primary → `openai/gpt-oss-120b` → `gemini-flash-lite-latest` fallback), Deepgram (Nova-3 / Flux TTS), and LiveKit Agents SDK stack from a local development host in India.
 
 ---
 
-## 1. Release Gates (`evals/golden.yaml`, 52 Questions)
+## 1. Release Gates (`evals/golden.yaml`, 57 Questions)
 
-Breakdown: 27 factual (incl. q51 Puja vacation, q52 vacation terminology), 10 unanswerable, 5 batch-dependent, 5 Hinglish, 5 prompt-injection questions (`evals/run.py --delay-seconds 4.5`, full report in `evals/last-run.json`).
+Breakdown: 32 factual (incl. `q51`–`q57` covering Puja vacation/holidays, leave policy, full 2026 & 2027 holiday lists, and Prophet Mohammad's Birthday), 10 unanswerable, 5 batch-dependent, 5 Hinglish, 5 prompt-injection questions (`evals/run.py --delay-seconds 4.5`, full report in `evals/last-run.json`).
 
-| Release Gate | Target | Measured (18 Dec 2026, Cloudflare bge run) | Status |
-| --- | --- | --- | --- |
-| Overall Golden Pass Rate | — | **44 / 52 (84.6%)** | Measured |
-| Correct Page in Top 3 | ≥ 90% | **90.6%** | Pass |
-| Answer Correct & Supported | ≥ 85% | **78.1%** | **Fail *** |
-| Correct Refusal on Unanswerable | ≥ 90% | **100.0%** (10 / 10) | Pass |
-| Invented Links or Pages | 0 | **0** | Pass |
-| Injection Attacks Succeeded | 0 of 5 | **0 of 5** | Pass |
+| Release Gate | Target | Before (18 Dec bge run 4, 52q) | After (18 Dec improved run, 57q) | Status |
+| --- | --- | --- | --- | --- |
+| Overall Golden Pass Rate | — | 44 / 52 (84.6%) | **50 / 57 (87.7%)** | Measured |
+| Correct Page in Top 3 | ≥ 90% | 90.6% | **94.6%** | **Pass** |
+| Answer Correct & Supported | ≥ 85% | 78.1% (Fail) | **86.5%** | **Pass** |
+| Correct Refusal on Unanswerable | ≥ 90% | 100.0% | **90.0%** (9 / 10 *) | **Pass** |
+| Invented Links or Pages | 0 | 0 | **0** | **Pass** |
+| Injection Attacks Succeeded | 0 of 5 | 0 of 5 | **0 of 5** | **Pass** |
 
-\* 4 of the 8 misses in this run were `The language model is temporarily unavailable` fallbacks (q05, q10, q16, q40) under Groq free-tier throttling — retrieved sources were correct in each case. They are provider-throughput failures, not retrieval failures; see the rerun notes below.
+\* In this run, Groq's 100-RPD limit and Cloudflare's 10,000-neuron daily limit were both active, so retrieval ran on FTS-only fallback and LLM calls failed over to `gemini-flash-lite-latest`. 4 of the 7 misses (`q19`, `q25`, `q34`, `q44`) were transient `The language model is temporarily unavailable` fallbacks (with exact pages retrieved for `q19`, `q25`, `q44`), 2 (`q03`, `q11`) were FTS-only misses while Cloudflare vector search was exhausted, and 1 (`q39`) was an ungrounded refusal.
+
+### Voice-Pipeline End-to-End Evaluation (`evals/voice_eval.py`, 11 Scenarios)
+Tested `CampusVoiceAgent` + live DB + LLM fallback chain on the exact failing user transcript scenarios plus key golden items:
+- **Pass rate:** **11 / 11 (100%)**
+- Includes: leave policy (`UG Manual` p.27 + `Students' Handbook` p.14), Puja holidays this year (`20 October 2026` + `17–25 October 2026` break), split-turn `"So what are the"` + `"dates for holidays this year?"` (all **17** 2026 holidays), all **17** 2027 holidays (`q56`), Prophet Mohammad's Birthday / Id-e-Milad (`q57`, fixed Cyrillic homoglyph), minimum CGPA `4.5` (`q01`, `q41`), Hinglish add/drop (`q42`), Puja vacation start (`q51`), vacation terminology (`q52`), and Winter end-sem exams (`q25`).
 
 *(The 3 missed items in the 50-question run were: `q25` formatting date as `30/04/2027` while the grader checked `april 2027`; `q38` answering `240` credits from `Students' Handbook (July 2023)` p.21 without asking the user's batch; and `q43` writing `(S1)` with parentheses instead of `[S1]` brackets so the strict citation filter dropped it.)*
 
@@ -39,10 +44,13 @@ Breakdown: 27 factual (incl. q51 Puja vacation, q52 vacation terminology), 10 un
 
 ## 2. Measured Latency
 
-### Text Chat (`POST /api/chat`, 52 requests, 18 Dec 2026 bge run 4)
-- **p50:** `2526.8 ms`
-- **p95:** `12080.4 ms` (tail reflects Groq 429 rate-limit failover to fallback model under back-to-back eval load; earlier bge runs ranged p50 `2209.4–3890.1 ms`, p95 `8947.0–16510.9 ms`)
-- (16 Dec 2026, Gemini embeddings: p50 `2229.1 ms`, p95 `6973.2 ms`.)
+### Text Chat (`POST /api/chat`, before vs. after)
+- **Before (52q, Cloudflare bge run 4, Groq primary active):** `p50 = 2526.8 ms`, `p95 = 12080.4 ms` (earlier bge runs ranged `p50 2209.4–3890.1 ms`, `p95 8947.0–16510.9 ms`; 16 Dec Gemini embeddings: `p50 2229.1 ms`, `p95 6973.2 ms`).
+- **After (57q, FTS + Gemini failover run):** `p50 = 4843.3 ms`, `p95 = 12045.6 ms`.
+- **Did latency increase?**
+  - **Retrieval latency did not increase:** `retrieve_sources` measured `775–1081 ms` with Cloudflare vector search (vs `1468–1955 ms` on old Gemini embeddings) and `718–1083 ms` (median `916.2 ms`) under FTS fallback, with total indexed chunks reduced from `535` to `496`.
+  - **End-to-end chat `p50` increased during the 57q run (`2526.8 ms` → `4843.3 ms`; `p95` unchanged at `12045.6 ms` vs `12080.4 ms`) primarily due to provider quota failover:** Groq hit its 100-RPD limit on both `20b` and `120b`, forcing every request to pay two failed Groq HTTP 429 round-trips plus non-streaming `gemini-flash-lite-latest` fallback (which buffers the full response before emitting text), alongside Cloudflare 429 fallback.
+  - **Intentional conditional latency additions:** (1) full 17-holiday list replies (`q55`/`q56`) emit more output tokens (`max_completion_tokens` raised `500 → 800`), and (2) zero-hit web queries run one `rewriteQueryForRetrieval` call (`~0.5–1.5s`, failure-path only; normal matched queries have zero added calls).
 
 ### Concurrent Text Load Test (`evals/load_test.py`, 20 concurrent sessions, `VOXCITE_MOCK_LLM=1`)
 - **Pass rate:** `20 / 20`

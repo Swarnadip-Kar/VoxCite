@@ -90,12 +90,16 @@ def ingest_manifest(
     *,
     dry_run: bool = False,
     force: bool = False,
+    only_titles: list[str] | None = None,
     dsn: str = "",
     business_id: str = DEFAULT_BUSINESS_ID,
 ) -> list[DocReport]:
     truststore.inject_into_ssl()
     manifest = yaml.safe_load(manifest_path.read_text(encoding="utf-8")) or {}
     entries = manifest.get("documents", [])
+    if only_titles:
+        wanted = {t.strip().lower() for t in only_titles if t.strip()}
+        entries = [e for e in entries if str(e["title"]).strip().lower() in wanted]
     reports: list[DocReport] = []
 
     conn: psycopg.Connection | None = None
@@ -150,7 +154,12 @@ def ingest_manifest(
 
                 table_pages = [p.page for p in pages if p.has_table and p.page is not None]
                 ocr_pages = [p.page for p in pages if p.needs_ocr and p.page is not None]
-                chunks: list[ChunkRecord] = chunk_pages(title, pages)
+                if doc_type in ("regulation", "handbook"):
+                    chunks: list[ChunkRecord] = chunk_pages(
+                        title, pages, max_tokens=200, overlap_tokens=40
+                    )
+                else:
+                    chunks = chunk_pages(title, pages)
 
                 if conn is not None:
                     vectors = embed_texts([c.content for c in chunks]) if chunks else []
@@ -300,10 +309,22 @@ def main() -> int:
         help="Re-embed and re-insert even when document content is unchanged "
         "(required after switching the embedding model or pooling)",
     )
+    parser.add_argument(
+        "--only",
+        action="append",
+        default=None,
+        help="Optional document title to ingest (repeatable)",
+    )
     args = parser.parse_args()
 
     dsn = os.getenv("DATABASE_URL", "").strip()
-    reports = ingest_manifest(args.manifest, dry_run=args.dry_run, force=args.force, dsn=dsn)
+    reports = ingest_manifest(
+        args.manifest,
+        dry_run=args.dry_run,
+        force=args.force,
+        only_titles=args.only,
+        dsn=dsn,
+    )
     print_report(reports)
     return 1 if any(r.status == "failed" for r in reports) else 0
 

@@ -16,12 +16,19 @@ test("expandSearchSynonyms bridges colloquial holiday names to document terms", 
   assert.match(expanded, /dussehra/);
   assert.match(expanded, /vijaya dashami/);
   assert.match(expanded, /mid-semester break/);
-  assert.equal(expandSearchSynonyms("minimum cgpa for btech"), "minimum cgpa for btech");
+  assert.doesNotMatch(expanded, /intra-semester/);
+  assert.equal(expandSearchSynonyms("hostel mess menu"), "hostel mess menu");
+  assert.match(expandSearchSynonyms("minimum cgpa for btech"), /eligible for the award of btech degree/);
   // Terminology miss (eval q52): bare "vacations" must pull in the official
   // calendar/manual terms so the answering chunk outranks per-holiday chunks.
   const vac = expandSearchSynonyms("what are the vacations called in the 2026-27 academic calendar?");
   assert.match(vac, /mid-semester break/);
   assert.match(vac, /inter-semester vacation/);
+  const thisYear = expandSearchSynonyms("dates for holidays this year?");
+  assert.match(thisYear, /institute holidays complete list/);
+  assert.match(thisYear, new RegExp(String(new Date().getFullYear())));
+  const leave = expandSearchSynonyms("what is the leave policy?");
+  assert.match(leave, /absence from institute/);
 });
 
 test("passesRetrievalGate keeps strong FTS hits despite weak cosine", () => {

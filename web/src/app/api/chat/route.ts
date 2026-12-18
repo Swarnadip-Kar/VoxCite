@@ -1,9 +1,17 @@
 import {
+  isNotFoundRefusal,
   isRefusalOrClarification,
   NOT_FOUND_REPLY,
   parseCitationMarkers,
+  stripCitationMarkersForSpeech,
 } from "@/lib/citations";
-import { ChatMessageInput, streamGroqAnswer, TEXT_CHAT_SYSTEM_PROMPT } from "@/lib/llm";
+import {
+  ChatMessageInput,
+  rewriteQueryForRetrieval,
+  sharesEnoughTokens,
+  streamGroqAnswer,
+  TEXT_CHAT_SYSTEM_PROMPT,
+} from "@/lib/llm";
 import { checkRateLimit, extractClientIp, hashClientIp } from "@/lib/redis";
 import { formatSourcesPromptBlock, retrieveSources } from "@/lib/retrieval";
 
@@ -55,7 +63,24 @@ export async function POST(request: Request) {
     // Allow text chat even when Redis is unreachable (§13)
   }
 
-  const retrieval = await retrieveSources(lastUser.content, body.batch);
+  let retrieval = await retrieveSources(lastUser.content, body.batch);
+  if (
+    retrieval.dbAvailable &&
+    retrieval.sources.length === 0 &&
+    lastUser.content.split(/\s+/).length >= 2
+  ) {
+    const rewritten = await rewriteQueryForRetrieval(lastUser.content);
+    if (
+      rewritten &&
+      rewritten.toLowerCase() !== lastUser.content.toLowerCase() &&
+      sharesEnoughTokens(lastUser.content, rewritten)
+    ) {
+      const retry = await retrieveSources(rewritten, body.batch);
+      if (retry.sources.length > 0) {
+        retrieval = retry;
+      }
+    }
+  }
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -82,8 +107,9 @@ export async function POST(request: Request) {
 
         const sourcesBlock = formatSourcesPromptBlock(retrieval.sources);
         const priorTurns = history.slice(0, -1);
+        const todayIso = new Date().toISOString().slice(0, 10);
         const messages: ChatMessageInput[] = [
-          { role: "system", content: TEXT_CHAT_SYSTEM_PROMPT },
+          { role: "system", content: `${TEXT_CHAT_SYSTEM_PROMPT}\nToday's date is ${todayIso}.` },
           ...priorTurns,
           {
             role: "user",
@@ -119,7 +145,13 @@ export async function POST(request: Request) {
         }
 
         const parsed = parseCitationMarkers(fullText, retrieval.sources);
-        if (!parsed.hasValidCitation && !isRefusalOrClarification(fullText)) {
+        if (isNotFoundRefusal(parsed.cleanedText)) {
+          const cleanRefusal = stripCitationMarkersForSpeech(parsed.cleanedText);
+          if (cleanRefusal !== fullText.trim()) {
+            controller.enqueue(encodeSse("replace", { text: cleanRefusal }));
+          }
+          controller.enqueue(encodeSse("sources", { sources: [] }));
+        } else if (!parsed.hasValidCitation && !isRefusalOrClarification(fullText)) {
           controller.enqueue(encodeSse("replace", { text: NOT_FOUND_REPLY }));
           controller.enqueue(encodeSse("sources", { sources: [] }));
         } else {
