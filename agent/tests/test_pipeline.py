@@ -80,6 +80,10 @@ def test_turn_handling_disables_preemptive_and_enables_barge_in() -> None:
     assert opts["interruption"]["false_interruption_timeout"] == 1.5
     assert opts["interruption"]["min_duration"] == 0.35
     assert cfg.aec_warmup_seconds == 0.0
+    # Dynamic endpointing adapts to the speaker's pause habits (fewer splits).
+    assert opts["endpointing"]["mode"] == "dynamic"
+    assert opts["endpointing"]["min_delay"] == cfg.endpoint_min_delay
+    assert opts["endpointing"]["max_delay"] == cfg.endpoint_max_delay
 
 
 def test_language_hints_env_parsing(monkeypatch) -> None:

@@ -201,7 +201,7 @@ class AgentConfig:
     aec_warmup_seconds: float = 0.0
     retrieval_filler_ms: int = 1200
     endpoint_min_delay: float = 0.8
-    endpoint_max_delay: float = 4.0
+    endpoint_max_delay: float = 6.0
     stt_keyterms: tuple[str, ...] = DEFAULT_KEYTERMS
     stt_language_hints: tuple[str, ...] = DEFAULT_LANGUAGE_HINTS
     retrieval_top_k: int = 3
@@ -239,7 +239,7 @@ class AgentConfig:
             aec_warmup_seconds=float(os.getenv("AEC_WARMUP_SECONDS", "0.0")),
             retrieval_filler_ms=int(os.getenv("RETRIEVAL_FILLER_MS", "1200")),
             endpoint_min_delay=float(os.getenv("ENDPOINT_MIN_DELAY", "0.8")),
-            endpoint_max_delay=float(os.getenv("ENDPOINT_MAX_DELAY", "4.0")),
+            endpoint_max_delay=float(os.getenv("ENDPOINT_MAX_DELAY", "6.0")),
             stt_keyterms=_parse_csv_list(os.getenv("STT_KEYTERMS"), DEFAULT_KEYTERMS),
             stt_language_hints=_parse_csv_list(
                 os.getenv("STT_LANGUAGE_HINTS"), DEFAULT_LANGUAGE_HINTS
@@ -290,21 +290,33 @@ class AgentConfig:
 
 
 def build_turn_detector(config: AgentConfig) -> inference.TurnDetector:
-    """Create the turn detector respecting TURN_DETECTOR_VERSION."""
+    """Create the turn detector respecting TURN_DETECTOR_VERSION.
+
+    unlikely_threshold is raised for en/hi: higher = more patient (needs more
+    confidence to end the turn), which reduces mid-sentence splits when users
+    pause to think. Per LiveKit docs the default is calibrated for average
+    speakers; Indian English/Hinglish pauses are longer.
+    """
+    threshold = {"en": 0.5, "hi": 0.5}
     if config.turn_detector_version in ("v1", "v1-mini"):
         return inference.TurnDetector(
             version=config.turn_detector_version,  # type: ignore[arg-type]
+            unlikely_threshold=threshold,
             local_fallback=True,
         )
-    return inference.TurnDetector(local_fallback=True)
+    return inference.TurnDetector(unlikely_threshold=threshold, local_fallback=True)
 
 
 def build_turn_handling(config: AgentConfig) -> TurnHandlingOptions:
     """Build TurnHandlingOptions with barge-in, false-interruption resume, and preemptive off."""
     return {
         "turn_detection": build_turn_detector(config),
+        # Dynamic endpointing adapts the wait within [min, max] to this
+        # speaker's measured pause statistics (LiveKit docs: "suits most
+        # conversations") — fewer mid-sentence splits for slower/pausing
+        # speakers than a fixed delay, without waiting forever.
         "endpointing": {
-            "mode": "fixed",
+            "mode": "dynamic",
             "min_delay": config.endpoint_min_delay,
             "max_delay": config.endpoint_max_delay,
         },
