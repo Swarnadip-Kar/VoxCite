@@ -14,6 +14,10 @@ import {
 
 const SLUG_PATTERN = /^[a-zA-Z0-9_-]{1,64}$/;
 
+// Spoken-language choices offered by the web switch; mirrors STT_LANGUAGE_CHOICES in agent/pipeline.py.
+const STT_LANGUAGE_CHOICES = new Set(["auto", "en-IN", "hi", "bn", "ta", "te", "mr"]);
+const DEFAULT_STT_LANGUAGE = "auto";
+
 async function resolveAgentNameForSlug(slug: string, defaultAgentName: string): Promise<string | null> {
   const cacheKey = `vox:endpoint:${slug}`;
   if (hasRedisConfig()) {
@@ -54,6 +58,7 @@ async function resolveAgentNameForSlug(slug: string, defaultAgentName: string): 
 
 interface SessionRequestBody {
   slug?: string;
+  stt_language?: string;
 }
 
 export async function POST(request: Request) {
@@ -68,6 +73,16 @@ export async function POST(request: Request) {
   if (!SLUG_PATTERN.test(slug)) {
     return NextResponse.json(
       { error: "Invalid slug. Use 1-64 alphanumeric, hyphen, or underscore characters." },
+      { status: 400 },
+    );
+  }
+
+  const sttLanguage = (body.stt_language ?? DEFAULT_STT_LANGUAGE).trim();
+  if (!STT_LANGUAGE_CHOICES.has(sttLanguage)) {
+    return NextResponse.json(
+      {
+        error: `Invalid stt_language. Use one of: ${[...STT_LANGUAGE_CHOICES].join(", ")}.`,
+      },
       { status: 400 },
     );
   }
@@ -170,6 +185,7 @@ export async function POST(request: Request) {
             call_id: callId,
             slug,
             client_hash: clientHash,
+            stt_language: sttLanguage,
           }),
         }),
       ],

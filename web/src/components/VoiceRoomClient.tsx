@@ -22,6 +22,7 @@ import {
 } from "livekit-client";
 import {
   AlertTriangle,
+  Languages,
   Loader2,
   MessageSquare,
   Mic,
@@ -59,6 +60,17 @@ const AUDIO_CAPTURE_OPTIONS = {
   autoGainControl: true,
 } as const;
 
+// Values mirror STT_LANGUAGE_CHOICES in web/src/app/api/session/route.ts and agent/pipeline.py.
+const STT_LANGUAGE_OPTIONS = [
+  { value: "auto", label: "Auto — English + Hindi mix" },
+  { value: "en-IN", label: "English (India)" },
+  { value: "hi", label: "Hindi (हिन्दी)" },
+  { value: "bn", label: "Bengali (বাংলা)" },
+  { value: "ta", label: "Tamil (தமிழ்)" },
+  { value: "te", label: "Telugu (తెలుగు)" },
+  { value: "mr", label: "Marathi (मराठी)" },
+] as const;
+
 const AGENT_STATUS_LABELS: Record<string, string> = {
   disconnected: "Waking agent",
   connecting: "Connecting agent",
@@ -86,6 +98,7 @@ function describeMediaFailure(failure?: MediaDeviceFailure): string {
 
 export function VoiceRoomClient({ slug }: { slug: string }) {
   const [mode, setMode] = useState<"voice" | "text">("voice");
+  const [sttLanguage, setSttLanguage] = useState<string>("auto");
   const [status, setStatus] = useState<ClientStatus>("idle");
   const [session, setSession] = useState<SessionCredentials | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -131,7 +144,7 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
       const response = await fetch("/api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ slug }),
+        body: JSON.stringify({ slug, stt_language: sttLanguage }),
       });
 
       const payload = (await response.json()) as SessionCredentials & {
@@ -156,7 +169,7 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
         err instanceof Error ? err.message : "Failed to start voice session.",
       );
     }
-  }, [slug]);
+  }, [slug, sttLanguage]);
 
   const endSession = useCallback(() => {
     setSession(null);
@@ -263,6 +276,34 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
             Text Chat
           </button>
         </div>
+
+        {/* Spoken-language switch (applies to the next voice call) */}
+        {mode === "voice" && (status === "idle" || status === "error") && (
+          <div className="self-center w-full max-w-xs">
+            <label
+              htmlFor="stt-language"
+              className="flex items-center gap-1.5 text-xs font-medium text-slate-300 mb-1.5"
+            >
+              <Languages className="w-3.5 h-3.5" />
+              I will speak in
+            </label>
+            <select
+              id="stt-language"
+              value={sttLanguage}
+              onChange={(event) => setSttLanguage(event.target.value)}
+              className="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-sm text-slate-100 cursor-pointer"
+            >
+              {STT_LANGUAGE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <p className="text-[11px] text-slate-500 mt-1.5">
+              Replies are spoken in English.
+            </p>
+          </div>
+        )}
 
         {mode === "text" && <TextChatPanel slug={slug} />}
 
