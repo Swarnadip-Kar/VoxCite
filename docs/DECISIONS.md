@@ -42,6 +42,13 @@ This file tracks where current official provider documentation differs from (or 
   Deploy note: `db/migrations/003_stt_robustness.sql` updates the seeded prompt/`model_config` on existing DBs
   (seed.sql is insert-on-conflict-do-nothing); after applying, the Redis `vox:agent_cfg:<slug>` cache (TTL 300s,
   also DELeted by admin routes) must expire or be deleted for sessions to pick up the new prompt.
+- **User-selectable spoken language (18 Dec 2026):**
+  Web switch ("I will speak in …") offers `auto` (multi + en-IN/hi hints, default), `en-IN`, `hi`, `bn`, `ta`, `te`, `mr`
+  (all Nova-3 supported codes). Flow: `VoiceRoomClient` → `POST /api/session` (allowlist-validated, 400 on invalid) →
+  job metadata `stt_language` → `stt_settings_for_choice()` in `agent/main.py` overrides DB/env STT settings for that
+  session only. `language=hi` verified against the Deepgram API on Hindi test audio. Scope limit: this switches speech
+  *recognition* only — replies remain spoken English (Aura-2 `en` TTS), stated in the UI. Mid-call switching needs a
+  reconnect, so the selector shows only before a call starts.
 - **$200 free credit:**
   Confirmed: Deepgram provides $200 in Pay-As-You-Go credits with no card required and no expiration.
 
