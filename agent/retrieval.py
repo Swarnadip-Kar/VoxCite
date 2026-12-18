@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import re
@@ -243,8 +244,11 @@ async def embed_query_async(
         "outputDimensionality": dim,
     }
 
-    owns_session = http_session is None or http_session.closed
-    session = http_session if not owns_session else aiohttp.ClientSession()
+    session = (
+        http_session
+        if http_session is not None and not http_session.closed
+        else _get_embed_session()
+    )
     try:
         async with session.post(
             url,
@@ -262,9 +266,28 @@ async def embed_query_async(
     except Exception as exc:  # noqa: BLE001
         logger.warning("Gemini query embedding failed, falling back to FTS: %s", exc)
         return None
-    finally:
-        if owns_session:
-            await session.close()
+    # Shared/caller sessions are intentionally never closed here.
+
+
+_embed_session: aiohttp.ClientSession | None = None
+_embed_session_loop: asyncio.AbstractEventLoop | None = None
+
+
+def _get_embed_session() -> aiohttp.ClientSession:
+    """Process-wide embedding HTTP session (avoids a TLS handshake per turn).
+
+    Keyed by event loop: a session bound to a closed/different loop is replaced.
+    """
+    global _embed_session, _embed_session_loop
+    loop = asyncio.get_running_loop()
+    if (
+        _embed_session is None
+        or _embed_session.closed
+        or _embed_session_loop is not loop
+    ):
+        _embed_session = aiohttp.ClientSession()
+        _embed_session_loop = loop
+    return _embed_session
 
 
 async def retrieve_sources(

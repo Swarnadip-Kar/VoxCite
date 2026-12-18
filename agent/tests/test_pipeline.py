@@ -151,6 +151,40 @@ def test_prompt_handles_garbled_sentences() -> None:
     p = GROUNDED_VOICE_INSTRUCTIONS.lower()
     assert "ask one short question asking the user to repeat it" in p
     assert "indian-accented english" in p
+    assert "do not invent a number" in p
+
+
+@pytest.mark.asyncio
+async def test_auto_mirror_follows_last_turn_language(monkeypatch) -> None:
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "dummy-for-test")
+
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        return _found_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig())
+    ctx = _FakeTurnCtx()
+    await agent.on_user_turn_completed(
+        ctx, SimpleNamespace(text_content="क्या तुम मुझे हिंदी में जवाब दे सकते हो?")
+    )
+    assert agent._config.reply_language == "Hindi"
+    assert agent._config.tts_model == "flux-arjun-hi"
+
+    # Next turn in English: reply language + voice flip back to the base English voice.
+    await agent.on_user_turn_completed(
+        ctx, SimpleNamespace(text_content="Can you answer this in English please")
+    )
+    assert agent._config.reply_language == ""
+    assert agent._config.tts_model == "flux-rohan-en"
+
+
+@pytest.mark.asyncio
+async def test_embed_session_reused_within_loop() -> None:
+    from retrieval import _get_embed_session
+
+    first = _get_embed_session()
+    assert _get_embed_session() is first
+    await first.close()
 
 
 def test_starter_agent_instructions_grounding_guard() -> None:
@@ -334,7 +368,7 @@ async def test_auto_mode_mirrors_reply_language_and_tts(monkeypatch) -> None:
     assert agent._config.tts_model == "flux-arjun-hi"
     assert type(agent.tts).__name__ == "TTSv2"
     assert any(
-        "Reply entirely in simple spoken Hindi" in content for _, content in ctx.messages
+        "Reply entirely in casual, everyday Hindi" in content for _, content in ctx.messages
     )
 
 
@@ -366,7 +400,7 @@ async def test_reply_language_instruction_injected(monkeypatch) -> None:
     )
 
     assert any(
-        "Reply entirely in simple spoken Hindi" in content for _, content in ctx.messages
+        "Reply entirely in casual, everyday Hindi" in content for _, content in ctx.messages
     )
 
 
