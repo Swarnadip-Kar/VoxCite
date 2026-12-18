@@ -83,6 +83,28 @@ const AGENT_STATUS_LABELS: Record<string, string> = {
   failed: "Agent failed to join",
 };
 
+const MIC_PREFLIGHT_TIMEOUT_MS = 10_000;
+const SESSION_FETCH_TIMEOUT_MS = 15_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<never>((_resolve, reject) =>
+      setTimeout(() => reject(new Error(message)), ms),
+    ),
+  ]);
+}
+
+/** Stop tracks of a mic stream that resolved after its caller already timed out. */
+function stopTracksIfLate(promise: Promise<MediaStream>, isSettled: () => boolean): void {
+  promise.then(
+    (stream) => {
+      if (isSettled()) stream.getTracks().forEach((track) => track.stop());
+    },
+    () => undefined,
+  );
+}
+
 function describeMediaFailure(failure?: MediaDeviceFailure): string {
   switch (failure) {
     case MediaDeviceFailure.PermissionDenied:
@@ -124,12 +146,24 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
       return;
     }
 
+    let preflightSettled = false;
+    const preflightPromise = navigator.mediaDevices.getUserMedia({
+      audio: AUDIO_CAPTURE_OPTIONS,
+    });
+    stopTracksIfLate(preflightPromise, () => preflightSettled);
     try {
-      const preflightStream = await navigator.mediaDevices.getUserMedia({
-        audio: AUDIO_CAPTURE_OPTIONS,
-      });
+      const preflightStream = await withTimeout(
+        preflightPromise,
+        MIC_PREFLIGHT_TIMEOUT_MS,
+        "Timed out waiting for microphone permission. Look for the browser's " +
+          "microphone prompt or address-bar icon and allow access for this site, " +
+          "then try again. On macOS also check System Settings > Privacy & " +
+          "Security > Microphone for your browser.",
+      );
+      preflightSettled = true;
       preflightStream.getTracks().forEach((track) => track.stop());
     } catch (err) {
+      preflightSettled = true;
       setStatus("error");
       setOfferTextChat(true);
       setErrorMessage(
@@ -140,11 +174,17 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
       return;
     }
 
+    const fetchController = new AbortController();
+    const fetchTimer = setTimeout(
+      () => fetchController.abort(),
+      SESSION_FETCH_TIMEOUT_MS,
+    );
     try {
       const response = await fetch("/api/session", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ slug, stt_language: sttLanguage }),
+        signal: fetchController.signal,
       });
 
       const payload = (await response.json()) as SessionCredentials & {
@@ -166,8 +206,14 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
       setSession(null);
       setStatus("error");
       setErrorMessage(
-        err instanceof Error ? err.message : "Failed to start voice session.",
+        err instanceof Error && err.name === "AbortError"
+          ? "Timed out contacting the server. Is the web app running? Then try again."
+          : err instanceof Error
+            ? err.message
+            : "Failed to start voice session.",
       );
+    } finally {
+      clearTimeout(fetchTimer);
     }
   }, [slug, sttLanguage]);
 
@@ -337,6 +383,10 @@ export function VoiceRoomClient({ slug }: { slug: string }) {
             <Loader2 className="w-10 h-10 text-indigo-400 animate-spin" />
             <p className="text-sm text-slate-300">
               Connecting to voice room...
+            </p>
+            <p className="text-xs text-slate-500 max-w-xs">
+              If this stays for more than a few seconds, check for a
+              microphone permission prompt from your browser.
             </p>
           </div>
         )}
