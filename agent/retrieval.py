@@ -37,7 +37,7 @@ _KNOWN_OTHER_IITS = frozenset(
 )
 _BHILAI_ALIASES = frozenset(
     {
-        "bhilai", "bilai", "bhilay", "bilay", "vilay", "vilai", "bhilaee", "bhilei", "billy",
+        "bhilai", "bilai", "bhilay", "bilay", "vilay", "vilai", "bhilaee", "bhilei", "billy", "bli",
         "bhai", "bhai lai", "bhai lie", "be lie", "bee lie", "blue eye", "blue i", "blue ai",
         "blue a", "bhi lie", "bhi lai", "bee lai", "build eye", "bill eye",
     }

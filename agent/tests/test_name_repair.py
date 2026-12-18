@@ -17,7 +17,7 @@ from retrieval import (
 
 @pytest.mark.parametrize(
     "heard",
-    ["IIT Blue Eye", "IIT Vilay", "IIT Bilai", "IIT bhilay", "I I T Bhai Lai", "IIT Billy", "IIT Bhilai"],
+    ["IIT Blue Eye", "IIT Vilay", "IIT Bilai", "IIT bhilay", "I I T Bhai Lai", "IIT Billy", "IIT Bhilai", "IIT BLI"],
 )
 def test_garbled_bhilai_is_repaired(heard: str) -> None:
     out = normalize_institute_name(f"leave policy of {heard}?")

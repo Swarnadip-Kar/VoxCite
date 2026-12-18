@@ -20,6 +20,8 @@ from pipeline import (
     build_stt,
     _shares_enough_tokens,
     build_tts,
+    detect_reply_language,
+    filler_phrase,
     build_turn_handling,
     rewrite_garbled_query,
     stt_settings_for_choice,
@@ -291,6 +293,64 @@ async def test_no_retry_when_rewrite_unchanged(monkeypatch) -> None:
 
     assert len(calls) == 1
     assert not agent.last_turn_sources
+
+
+def test_detect_reply_language_by_script() -> None:
+    assert detect_reply_language("क्या तुम मुझे हिंदी में जवाब दे सकते हो?") == (
+        "Hindi",
+        "flux-arjun-hi",
+    )
+    assert detect_reply_language("আমার পনেরো দিনের বেশি ছুটি লাগবে") == (
+        "Bengali",
+        "flux-mamun-bn",
+    )
+    assert detect_reply_language("what is the leave policy") is None
+    assert detect_reply_language("leave policy kya hai") is None  # roman Hinglish stays English voice
+    assert detect_reply_language("ok है") is None  # only 2 script codepoints, below threshold
+
+
+def test_filler_phrase_localized() -> None:
+    assert filler_phrase("Hindi") == "एक क्षण दीजिए।"
+    assert filler_phrase("Bengali") == "এক মুহূর্ত।"
+    assert filler_phrase("") == "One moment."
+    assert filler_phrase("Klingon") == "One moment."
+
+
+@pytest.mark.asyncio
+async def test_auto_mode_mirrors_reply_language_and_tts(monkeypatch) -> None:
+    monkeypatch.setenv("DEEPGRAM_API_KEY", "dummy-for-test")
+
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        return _found_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig())
+    ctx = _FakeTurnCtx()
+    await agent.on_user_turn_completed(
+        ctx, SimpleNamespace(text_content="क्या तुम मुझे हिंदी में जवाब दे सकते हो?")
+    )
+
+    assert agent._config.reply_language == "Hindi"
+    assert agent._config.tts_model == "flux-arjun-hi"
+    assert type(agent.tts).__name__ == "TTSv2"
+    assert any(
+        "Reply entirely in simple spoken Hindi" in content for _, content in ctx.messages
+    )
+
+
+@pytest.mark.asyncio
+async def test_explicit_choice_not_overridden_by_mirror(monkeypatch) -> None:
+    async def fake_retrieve(query, **kwargs):  # noqa: ANN001
+        return _found_result()
+
+    monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
+    agent = CampusVoiceAgent(config=AgentConfig(reply_language="Bengali"))
+    await agent.on_user_turn_completed(
+        _FakeTurnCtx(),
+        SimpleNamespace(text_content="क्या तुम मुझे हिंदी में जवाब दे सकते हो?"),
+    )
+
+    assert agent._config.reply_language == "Bengali"
 
 
 @pytest.mark.asyncio

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import logging
 import os
 import re
@@ -123,6 +123,43 @@ def stt_settings_for_choice(
         return None
     return STT_LANGUAGE_CHOICES.get(choice.strip())
 
+
+# Auto-mode mirroring: detect the reply language from the transcript's script
+# and swap the TTS voice mid-session (Agent.update_options), so users who
+# simply start speaking Hindi/Bengali/... get replies in that language + voice
+# without touching the switch. Devanagari maps to Hindi (Marathi shares it).
+_SCRIPT_REPLY_LANGUAGES: tuple[tuple[re.Pattern[str], str, str], ...] = (
+    (re.compile(r"[\u0900-\u097F]"), "Hindi", "flux-arjun-hi"),
+    (re.compile(r"[\u0980-\u09FF]"), "Bengali", "flux-mamun-bn"),
+    (re.compile(r"[\u0B80-\u0BFF]"), "Tamil", "flux-gokul-ta"),
+    (re.compile(r"[\u0C00-\u0C7F]"), "Telugu", "flux-pavan-te"),
+)
+
+
+def detect_reply_language(text: str) -> tuple[str, str] | None:
+    """Return (reply label, TTS model) from the dominant non-Latin script, else None."""
+    best: tuple[str, str] | None = None
+    best_count = 0
+    for pattern, label, model in _SCRIPT_REPLY_LANGUAGES:
+        count = len(pattern.findall(text))
+        if count > best_count:
+            best, best_count = (label, model), count
+    return best if best_count >= 3 else None
+
+
+_FILLER_BY_LANGUAGE = {
+    "Hindi": "एक क्षण दीजिए।",
+    "Bengali": "এক মুহূর্ত।",
+    "Tamil": "ஒரு நிமிடம்.",
+    "Telugu": "ఒక్క నిమిషం.",
+    "Marathi": "एक क्षण द्या।",
+}
+
+
+def filler_phrase(language_label: str) -> str:
+    """Spoken holding phrase in the reply language (English default)."""
+    return _FILLER_BY_LANGUAGE.get(language_label, "One moment.")
+
 _OPEN_BRACKETS = ("[", "\u3010", "\uff3b")
 _CLOSE_BRACKETS = ("]", "\u3011", "\uff3d")
 
@@ -205,7 +242,7 @@ class AgentConfig:
     false_interruption_timeout: float = 1.5
     min_interruption_duration: float = 0.35
     aec_warmup_seconds: float = 0.0
-    retrieval_filler_ms: int = 1200
+    retrieval_filler_ms: int = 2500
     endpoint_min_delay: float = 0.8
     endpoint_max_delay: float = 6.0
     stt_keyterms: tuple[str, ...] = DEFAULT_KEYTERMS
@@ -245,7 +282,7 @@ class AgentConfig:
             false_interruption_timeout=float(os.getenv("FALSE_INTERRUPTION_TIMEOUT", "1.5")),
             min_interruption_duration=float(os.getenv("MIN_INTERRUPTION_DURATION", "0.35")),
             aec_warmup_seconds=float(os.getenv("AEC_WARMUP_SECONDS", "0.0")),
-            retrieval_filler_ms=int(os.getenv("RETRIEVAL_FILLER_MS", "1200")),
+            retrieval_filler_ms=int(os.getenv("RETRIEVAL_FILLER_MS", "2500")),
             endpoint_min_delay=float(os.getenv("ENDPOINT_MIN_DELAY", "0.8")),
             endpoint_max_delay=float(os.getenv("ENDPOINT_MAX_DELAY", "6.0")),
             stt_keyterms=_parse_csv_list(os.getenv("STT_KEYTERMS"), DEFAULT_KEYTERMS),
@@ -476,6 +513,26 @@ class CampusVoiceAgent(Agent):
                 ),
             )
 
+        if not self._config.reply_language:
+            # Auto mode: mirror the user's spoken language (script-detected)
+            # by swapping the TTS voice mid-session. Explicit switch choices
+            # (reply_language preset) always win and are never overridden.
+            detected = detect_reply_language(query_text)
+            if detected is not None:
+                label, tts_model = detected
+                mirrored = replace(
+                    self._config, reply_language=label, tts_model=tts_model
+                )
+                try:
+                    self.update_options(tts=build_tts(mirrored))
+                except Exception as exc:  # noqa: BLE001 - keep English voice on failure
+                    logger.warning("TTS language mirror to %s failed: %s", label, exc)
+                else:
+                    self._config = mirrored
+                    logger.info(
+                        "Auto reply language mirrored to %s (tts=%s)", label, tts_model
+                    )
+
         if self._config.reply_language:
             turn_ctx.add_message(
                 role="system",
@@ -523,7 +580,7 @@ class CampusVoiceAgent(Agent):
             result = await asyncio.wait_for(asyncio.shield(retrieval_task), timeout=filler_delay)
         except asyncio.TimeoutError:
             self.session.say(
-                "One moment.",
+                filler_phrase(self._config.reply_language),
                 allow_interruptions=True,
                 add_to_chat_ctx=False,
             )
