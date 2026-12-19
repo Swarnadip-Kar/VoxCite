@@ -188,7 +188,17 @@ answers are always cited.
 - Final-run failures (snapshot): q03, q10, q16, q17, q23, q45 — grounding/
   formatting class; individual questions move between runs.
 - Voice: split-holiday scenario needs both calendar docs in top sources.
-- Reranker (bge-reranker-base on Cloudflare) not yet wired; see §6.
+- **Optional: reranker.** A cross-encoder rerank step (`bge-reranker-base`,
+  already on Cloudflare Workers AI) between candidate-20 and top-3 is the
+  main remaining retrieval upgrade: it re-scores each candidate against the
+  question jointly, which fixes the class where a wrong document's chunk
+  outscores the right one (e.g. Courses of Study table chunks beating UG
+  Manual rules pages on credit questions). Cost: one extra API call per
+  turn (~+150–400 ms on a ~2 s turn, more neuron spend per query) — mitigate
+  by reranking top-10 only and/or only when top scores are close, with the
+  backup-account 429 fallback. No schema change; flag-flippable. Wire it,
+  re-run the 70-question gate, and keep it only if page-in-top3 improves.
+  See §6 for why top-5 alone was not kept.
 - Programme-table pages (Courses of Study pp.21–60) remain scrambled from
   pdfplumber layout; credit questions bypass them via the catalogue, but
   programme-structure questions still depend on those chunks.
