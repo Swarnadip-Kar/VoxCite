@@ -161,6 +161,69 @@ def test_record_cited_sources_records_provenance_not_retrieval() -> None:
     assert agent.last_turn_unverified is True
 
 
+def _catalogue_source(sid: str, code: str, title: str, credits: float, ltp: str, page: int) -> SourceItem:
+    from courses import CourseMatch
+
+    match = CourseMatch(course=_row(code, title, credits, ltp, page), score=90.0)
+    content = course_source_content(match)
+    return SourceItem(
+        id=sid,
+        title="Courses of Study",
+        page=page,
+        url="https://example.test/x",
+        snippet=content,
+        content=content,
+    )
+
+
+def test_record_cited_sources_attaches_catalogue_by_quoted_code() -> None:
+    # Live failure 19 Dec 2026: correct answers, zero [S#] markers, stored
+    # unverified with no source card. Quoted codes must attach citations.
+    agent = CampusVoiceAgent(config=AgentConfig())
+    agent.last_turn_sources = [
+        _catalogue_source("S1", "CSL202", "Data Structures", 4.0, "2-1-2", 83),
+        _catalogue_source("S2", "MAL504", "Data Structure", 4.0, "2-1-2", 170),
+        _catalogue_source("S3", "CSL606", "Advance Data Structure and Algorithms", 3.0, "3-0-0", 92),
+    ]
+    _, cited, unverified, unsupported = agent.record_cited_sources(
+        "There are two courses called Data Structures. CSL202 Data Structures is 4 credits "
+        "and requires CSL100. MAL504 Data Structure is also 4 credits and requires MAL400."
+    )
+    assert [s.id for s in cited] == ["S1", "S2"]  # CSL606 not mentioned -> not attached
+    assert unverified is False
+    # Prerequisite codes (CSL100/MAL400) are not in the catalogue rows, so
+    # their numeric parts are legitimately unsupported provenance-wise.
+    assert unsupported == ["100", "400"]
+
+
+def test_record_cited_sources_ignores_non_catalogue_code_mentions() -> None:
+    agent = CampusVoiceAgent(config=AgentConfig())
+    chunk_source = SourceItem(
+        id="S1",
+        title="Courses of Study",
+        page=83,
+        url="https://example.test/x",
+        snippet="",
+        content="[Courses of Study | CSL202 Data Structures, 4 Credits (2-1-2)] Prerequisite(s): CSL100",
+    )
+    agent.last_turn_sources = [chunk_source]
+    _, cited, unverified, _ = agent.record_cited_sources("CSL202 requires CSL100.")
+    assert cited == [] and unverified is True
+
+
+def test_record_cited_sources_keeps_model_markers_and_augments() -> None:
+    agent = CampusVoiceAgent(config=AgentConfig())
+    agent.last_turn_sources = [
+        _catalogue_source("S1", "CSL202", "Data Structures", 4.0, "2-1-2", 83),
+        _catalogue_source("S2", "MAL504", "Data Structure", 4.0, "2-1-2", 170),
+    ]
+    _, cited, unverified, _ = agent.record_cited_sources(
+        "[S1] CSL202 is 4 credits. MAL504 is also 4 credits."
+    )
+    assert [s.id for s in cited] == ["S1", "S2"]
+    assert unverified is False
+
+
 @pytest.mark.asyncio
 async def test_source_question_uses_cited_not_retrieved(monkeypatch) -> None:
     async def fake_retrieve(query, **kwargs):  # noqa: ANN001

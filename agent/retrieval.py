@@ -338,6 +338,32 @@ def parse_citation_markers(
     return cleaned, cited
 
 
+_CATALOGUE_CODE_RE = re.compile(r"\[.*?\|\s*([A-Z]{2,4}\d{3})\b")
+
+
+def catalogue_sources_mentioned(
+    answer_text: str, supplied_sources: list[SourceItem]
+) -> list[SourceItem]:
+    """Catalogue rows whose course code the answer actually quotes.
+
+    Structured-catalogue facts are code-verified at ingest, so when the
+    answer names the code (e.g. "CSL202 … 4 credits") the citation can be
+    attached by code even if the LLM omitted its [S#] marker — the exact
+    omission seen live 19 Dec 2026 on credit answers. Scoped to catalogue
+    rows only ("Course catalogue row" in content): chunk sources merely
+    mentioning a code (e.g. as a prerequisite) must not be auto-cited.
+    """
+    text = normalize_model_text(answer_text)
+    mentioned: list[SourceItem] = []
+    for src in supplied_sources:
+        if "Course catalogue row" not in src.content:
+            continue
+        match = _CATALOGUE_CODE_RE.search(src.content) or _CATALOGUE_CODE_RE.search(src.snippet)
+        if match and re.search(rf"\b{re.escape(match.group(1))}\b", text):
+            mentioned.append(src)
+    return mentioned
+
+
 _NUMBER_TOKEN_RE = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
 
 
