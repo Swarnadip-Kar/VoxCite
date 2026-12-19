@@ -209,6 +209,38 @@ def test_embed_texts_uses_cloudflare_bge(monkeypatch) -> None:
         embeddings_module.embed_texts(["x"], inter_batch_delay=0, max_retries=1)
 
 
+def test_embed_texts_local_backend_skips_cloudflare(monkeypatch) -> None:
+    import sys as _sys
+    import types as _types
+
+    import embeddings as embeddings_module
+    import pytest
+
+    monkeypatch.setenv("EMBEDDING_BACKEND", "local")
+    monkeypatch.delenv("CLOUDFLARE_ACCOUNT_ID", raising=False)
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN", raising=False)
+
+    class _FakeST:
+        def __init__(self, name, device=None):
+            self.name = name
+
+        def encode(self, batch, **kwargs):
+            assert kwargs.get("normalize_embeddings") is True
+            return [[0.01] * 768 for _ in batch]
+
+    fake_module = _types.ModuleType("sentence_transformers")
+    fake_module.SentenceTransformer = _FakeST  # type: ignore[attr-defined]
+    monkeypatch.setitem(_sys.modules, "sentence_transformers", fake_module)
+    monkeypatch.setattr(embeddings_module, "_local_model", None)
+
+    vectors = embeddings_module.embed_texts(["a", "b"], inter_batch_delay=0, max_retries=1)
+    assert len(vectors) == 2 and all(len(v) == 768 for v in vectors)
+
+    monkeypatch.setenv("EMBEDDING_BACKEND", "bogus")
+    with pytest.raises(RuntimeError, match="EMBEDDING_BACKEND"):
+        embeddings_module.embed_texts(["a"], inter_batch_delay=0, max_retries=1)
+
+
 # --- Courses of Study: one chunk per course (text copied from live DB rows) ---------
 
 _P83 = (

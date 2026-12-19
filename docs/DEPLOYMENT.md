@@ -90,6 +90,8 @@ cd voxcite
 
 > **Important:** `ingest/embeddings.py` and both runtime retrievers (`agent/retrieval.py` and `web/src/lib/retrieval.ts`) MUST use the exact same embedding model (`@cf/baai/bge-base-en-v1.5`) and pooling (`cls`). Never mix `cls` and `mean` pooling spaces.
 
+**Local embedding backend (quota bypass for ingest):** set `EMBEDDING_BACKEND=local` to run the identical `BAAI/bge-base-en-v1.5` weights on the ingest machine via sentence-transformers (CLS pooling, matching Cloudflare `pooling="cls"`; ~2 GB install incl. torch + ~440 MB model cache). Vectors land in the same 768-dim space, so switching back to Cloudflare needs no re-ingest — but verify once quota resets: embed a few texts with both backends and confirm cosine ≥ 0.99 before trusting a mixed corpus. Runtime query embedding in `/agent` and `/web` still uses Cloudflare (with FTS fallback on 429).
+
 ---
 
 ## 5. Deploying the Voice Agent to LiveKit Cloud (`/agent`)

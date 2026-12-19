@@ -14,6 +14,61 @@ CLOUDFLARE_EMBEDDING_MODEL = "@cf/baai/bge-base-en-v1.5"
 # (cls vs mean spaces are incompatible).
 EMBEDDING_POOLING = "cls"
 
+# Local backend (EMBEDDING_BACKEND=local): the same BAAI/bge-base-en-v1.5
+# weights via sentence-transformers, whose pooling for this model is CLS
+# (config_sentence_transformers.json: pooling_mode_cls_token=true), matching
+# Cloudflare pooling="cls" above. Vectors therefore land in the same space
+# as Cloudflare-produced ones (search uses cosine distance, so the L2
+# normalisation below only removes scale noise). Use it when the daily
+# Cloudflare neuron allocation is exhausted; no re-embedding is needed when
+# switching back. Equivalence check after a quota reset: embed the same
+# texts with both backends and confirm cosine >= 0.99 before trusting a mix.
+LOCAL_EMBEDDING_MODEL = "BAAI/bge-base-en-v1.5"
+
+_local_model = None
+
+
+def _resolve_backend() -> str:
+    backend = os.getenv("EMBEDDING_BACKEND", "cloudflare").strip().lower()
+    if backend not in ("cloudflare", "local"):
+        raise RuntimeError(
+            f"Unknown EMBEDDING_BACKEND={backend!r} (expected 'cloudflare' or 'local')."
+        )
+    return backend
+
+
+def _get_local_model():  # noqa: ANN202 - sentence_transformers type is lazy
+    global _local_model
+    if _local_model is None:
+        try:
+            from sentence_transformers import SentenceTransformer
+        except ImportError as exc:
+            raise RuntimeError(
+                "EMBEDDING_BACKEND=local requires sentence-transformers: "
+                "pip install sentence-transformers"
+            ) from exc
+        model_name = os.getenv("LOCAL_EMBEDDING_MODEL", LOCAL_EMBEDDING_MODEL).strip()
+        device = os.getenv("LOCAL_EMBEDDING_DEVICE", "").strip() or None
+        _local_model = SentenceTransformer(model_name, device=device)
+    return _local_model
+
+
+def _embed_batch_local(batch: list[str], *, dimensions: int, batch_size: int) -> list[list[float]]:
+    model = _get_local_model()
+    vectors = model.encode(
+        batch,
+        batch_size=batch_size,
+        normalize_embeddings=True,
+        show_progress_bar=False,
+        convert_to_numpy=True,
+    )
+    rows = [[float(v) for v in row] for row in vectors]
+    if len(rows) != len(batch) or any(len(row) != dimensions for row in rows):
+        raise RuntimeError(
+            f"Local embedding dimensionality mismatch (expected {dimensions})"
+        )
+    return rows
+
 _RETRYABLE_STATUS = (429, 500, 502, 503, 504)
 
 
@@ -83,12 +138,23 @@ def embed_texts(
     max_retries: int = 6,
     inter_batch_delay: float = 2.0,
 ) -> list[list[float]]:
-    """Embed texts in batches via Cloudflare Workers AI with backoff.
+    """Embed texts via Cloudflare Workers AI (default) or locally.
 
     `api_key` is accepted for call-site compatibility and ignored; the
-    Cloudflare token comes from CLOUDFLARE_API_TOKEN.
+    Cloudflare token comes from CLOUDFLARE_API_TOKEN. Set
+    EMBEDDING_BACKEND=local to run BAAI/bge-base-en-v1.5 on this machine
+    instead (same weights/CLS pooling, no quota); Cloudflare credentials
+    are then not required.
     """
     del api_key
+    if _resolve_backend() == "local":
+        all_local: list[list[float]] = []
+        for offset in range(0, len(texts), batch_size):
+            batch = list(texts[offset : offset + batch_size])
+            all_local.extend(
+                _embed_batch_local(batch, dimensions=dimensions, batch_size=batch_size)
+            )
+        return all_local
     resolved_model = _resolve_embedding_model(model)
     _cloudflare_credentials()
 
