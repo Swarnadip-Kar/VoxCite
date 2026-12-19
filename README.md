@@ -116,7 +116,7 @@ Open `http://localhost:3000/a/academic` for voice & text chat, `http://localhost
 
 ### 4. Run Tests & Evaluations
 ```bash
-# Python unit + integration tests (128 tests)
+# Python unit + integration tests (131 tests)
 cd voxcite && .venv/bin/pytest -v agent/tests ingest/tests
 
 # Web unit tests (21 tests), lint, typecheck, and production build

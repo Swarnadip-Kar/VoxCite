@@ -2,7 +2,7 @@
 
 Single inventory of every test/eval suite in this repo, how to run it, and the
 latest measured results. Landed 19 Dec 2026 alongside the chunking/STT/course-
-catalogue/provenance work (migrations 012–013). Historical run-by-run detail
+catalogue/provenance work (migrations 012–014). Historical run-by-run detail
 for the 52q/57q era stays in [results.md](results.md); this file is the current
 baseline.
 
@@ -12,7 +12,7 @@ baseline.
 
 | Suite | Path | Command | Latest result (19 Dec 2026) |
 | --- | --- | --- | --- |
-| Python unit/integration | `agent/tests/`, `ingest/tests/` | `.venv/bin/python -m pytest agent/tests ingest/tests -q` | **128 passed** |
+| Python unit/integration | `agent/tests/`, `ingest/tests/` | `.venv/bin/python -m pytest agent/tests ingest/tests -q` | **131 passed** |
 | Web unit (`node:test`) | `web/src/lib/*.test.ts` | `cd web && node --test src/lib/*.test.ts` | **21 passed** |
 | Typecheck + lint + build | `web/` | `npx tsc --noEmit && npm run lint && npm run build` | all clean |
 | Golden text eval (70q) | `evals/golden.yaml`, `evals/run.py` | see §3 | **59/70 passed** (`evals/last-run.json`) |
@@ -30,7 +30,7 @@ local BGE backend — vector-space parity with Cloudflare verified in §5.
 
 ---
 
-## 2. Python unit tests (128)
+## 2. Python unit tests (131)
 
 - `agent/tests/test_pipeline.py` — config/env, turn handling, STT repair,
   rewrite-token guard, source-question handling, follow-up retry, reply
@@ -38,7 +38,9 @@ local BGE backend — vector-space parity with Cloudflare verified in §5.
 - `agent/tests/test_courses.py` — course catalogue matching (code/title/
   ambiguity), fail-soft lookup, fragment-joined follow-up context, recorded
   citation provenance (`record_cited_sources`, unsupported numbers),
-  catalogue source injection, weak-result rewrite path.
+  catalogue citations attached by quoted course code when the LLM omits
+  markers (live-transcript regression), catalogue source injection,
+  weak-result rewrite path.
 - `agent/tests/test_stt_confusions.py` — STT confusion repairs
   (leaf→leave, UGBTEC→UG BTech, CSC→CSE, credit score(s)→credits) and the
   bare-`score` synonym rule.
@@ -163,7 +165,22 @@ max 450, 0/902 > 510.
 - Eval embedding spend is negligible (~70 short queries); Groq's LLM quota
   is the binding constraint — keep `--delay-seconds ≥3`.
 
-## 8. Known backlog (documented, not hidden)
+## 8. Citation provenance (voice tier)
+
+`CampusVoiceAgent.record_cited_sources()` parses/validates `[S#]` markers
+once per reply and records cited sources, the `unverified` flag, and
+numbers unsupported by cited sources on the agent; `main.py` publishes that
+record to the client and into `call_turns.citations`. Source questions
+answer from the previous turn's **cited** sources. Catalogue citations are
+attached by quoted course code (`catalogue_sources_mentioned`) even when
+the LLM omits markers — structured facts are code-verified at ingest, so
+their citations need not depend on model compliance. Prompt wording is
+marker-first (migration 014). Honest limit: voice audio streams before the
+full reply exists to validate, so a marker-less prose answer is still
+spoken (recorded + logged loudly, amber badge in UI), while catalogue
+answers are always cited.
+
+## 9. Known backlog (documented, not hidden)
 
 - Retrieval misses at any top_k: q01/q41 (CGPA table chunks), q39, q45.
 - Answer-grounding misses despite correct page present: q03, q08, q16.

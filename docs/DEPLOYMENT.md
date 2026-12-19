@@ -48,7 +48,7 @@ python3 -m venv .venv
 2. Copy **two** connection strings from the Neon Console:
    - **Direct endpoint** (no `-pooler` in hostname): used for `db/migrate.py`, `ingest/ingest.py`, local dev, and the Python `/agent` worker.
    - **Pooled endpoint** (hostname contains `-pooler`): used **only** for Vercel serverless functions (`/web`).
-3. Apply all schema migrations (`001`–`011`), the hybrid `search_chunks()` SQL function (`db/search.sql`), and default agent seed (`db/seed.sql`):
+3. Apply all schema migrations (`001`–`014`; 012 adds the course catalogue, 013–014 the exact-match/marker-first prompt rules), the hybrid `search_chunks()` SQL function (`db/search.sql`), and default agent seed (`db/seed.sql`):
 
 ```bash
 cd voxcite
