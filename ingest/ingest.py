@@ -159,7 +159,7 @@ def ingest_manifest(
                 ocr_pages = [p.page for p in pages if p.needs_ocr and p.page is not None]
                 if doc_type in ("regulation", "handbook"):
                     chunks: list[ChunkRecord] = chunk_pages(
-                        title, pages, max_tokens=200, overlap_tokens=40
+                        title, pages, max_tokens=260, overlap_tokens=52
                     )
                 else:
                     chunks = chunk_pages(title, pages)

@@ -98,6 +98,8 @@ cd voxcite
 .venv/bin/python ingest/ingest.py
 ```
 
+Ingest can run **fully locally** (`EMBEDDING_BACKEND=local`, same `bge-base-en-v1.5` weights via sentence-transformers — no Cloudflare quota needed, parity-verified cosine 1.00000 vs Cloudflare; ~2 GB install). See `docs/DEPLOYMENT.md` §4 and `docs/EVALS.md`.
+
 ### 3. Run Voice Worker & Web App
 ```bash
 # Terminal 1: Python voice worker

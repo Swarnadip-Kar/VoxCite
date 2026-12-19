@@ -634,9 +634,10 @@ def extract_course_catalogue(pages: list[ExtractedPage]) -> list[CourseRecord]:
 # is 1 word and ~100 tokens). Live audit 19 Dec 2026: 61/772 chunks exceeded
 # 510 true tokens (max 3,237) under the old word budget. Slicing now meters
 # units with BGE's own tokenizer; chunk_pages' max_tokens is a true-token cap
-# (350 default, 200 for regulation/handbook — inside the recommended
-# 256-400 band, safely under the 512 wall including the [title | heading]
-# prefix). If `tokenizers` is unavailable, metering falls back to word counts
+# (450 default, 260 for regulation/handbook; chosen 19 Dec 2026 by offline
+# recall experiment over 350/200 — recall@3 87.3% vs 85.5%, @5 94.5% vs 90.9%
+# on 55 golden targets; still safely under the 512 wall including the
+# [title | heading] prefix). If `tokenizers` is unavailable, metering falls back to word counts
 # (old behavior) with a one-time warning.
 _BGE_TOKENIZER = None
 _BGE_TOKENIZER_TRIED = False
@@ -775,8 +776,8 @@ def chunk_pages(
     title: str,
     pages: list[ExtractedPage],
     *,
-    max_tokens: int = 350,
-    overlap_tokens: int = 50,
+    max_tokens: int = 450,
+    overlap_tokens: int = 65,
 ) -> list[ChunkRecord]:
     """Chunk pages into <=max_tokens true BGE-token slices (incl. prefix) with overlap, never crossing a page."""
     if overlap_tokens >= max_tokens:

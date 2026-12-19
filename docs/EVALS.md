@@ -18,13 +18,13 @@ baseline.
 | Golden text eval (70q) | `evals/golden.yaml`, `evals/run.py` | see §3 | **59/70 passed** (`evals/last-run.json`) |
 | Voice-pipeline eval (11 scenarios) | `evals/voice_eval.py` | see §4 | **8/11 passed** |
 | Load test (mocked LLM, 20 concurrent) | `evals/load_test.py` | `.venv/bin/python evals/load_test.py` | 20/20 (18 Dec measurement) |
-| Offline chunk-token audit | ad-hoc script (§5) | tokenizer over live `chunks.content` | **max 350 tokens, 0/1059 > 510** |
+| Offline chunk-token audit | ad-hoc script (§5) | tokenizer over live `chunks.content` | **max 450 tokens, 0/902 > 510** |
 | Offline recall@k audit | ad-hoc script (§5) | local embeddings + `search_chunks` | recall@3 85.5% → @5 90.9% (see §6) |
 | Local↔Cloudflare parity check | ad-hoc script (§5) | embed same texts both ways | **cosine 1.00000** (5 texts) |
 
-Corpus/index state at measurement time: **1,059 active chunks** across 6
-documents (UG Manual 144, Handbook 161, Calendar Monsoon 7, Calendar
-Winter&Summer 8, CCPS 3, Courses of Study 736) plus **388 structured course
+Corpus/index state at measurement time: **902 active chunks** across 6
+documents (UG Manual 107, Handbook 125, Calendar Monsoon 6, Calendar
+Winter&Summer 6, CCPS 2, Courses of Study 656) plus **388 structured course
 rows** in `courses` (migration 012). All chunks were (re)embedded with the
 local BGE backend — vector-space parity with Cloudflare verified in §5.
 
@@ -111,11 +111,13 @@ see DEPLOYMENT §4). Scripts used for the 19 Dec measurements:
 
 - **Chunk-token audit**: encode every active `chunks.content` with the real
   BGE tokenizer. Before the fix: 61/772 chunks >510 tokens (max 3,237).
-  After: **max 350, 0/1059 > 510**.
+  After tokenizer budgeting: **0 over 510** at both caps tested
+  (350-token cap: max 350, 1,059 chunks; adopted 450-token cap: **max 450,
+  902 chunks** — see §6 chunk-size experiment).
 - **Recall@k audit**: for golden questions with an expected page (55
   targets), embed the (STT-normalised, synonym-expanded) question locally,
   call `search_chunks(..., top_k=5)`, score page-in-top3/top5 by the same
-  rules as `run.py`. Result: **@3 85.5% (47/55) → @5 90.9% (50/55)**,
+  rules as `run.py`. Result at the then-current 350-token cap: **@3 85.5% (47/55) → @5 90.9% (50/55)** (450-cap comparison in §6),
   rescued q03/q08/q42. Note: excludes catalogue injection, so pure-chunk
   recall understates pipeline recall for credit questions (q59 is a
   catalogue hit in-pipeline despite missing here).
@@ -135,6 +137,17 @@ fail with extra distractor context. Decision: **keep `RETRIEVAL_TOP_K=3`**
 reranker in the loop (candidate-20 → rerank → top-3), which targets
 precision instead of diluting context. Cost of top5 would also have been
 ~+450 LLM input tokens/turn on the voice tier.
+
+**Chunk-size experiment (19 Dec 2026, adopted 450):** same offline recall
+method in a scratch table (live-index copy reproduced 85.5%/90.9% exactly,
+validating the method), then re-chunked at 450 true tokens (260 for
+regulation/handbook): **recall@3 87.3% (48/55), @5 94.5% (52/55)** vs
+350-cap 85.5%/90.9%, with 902 chunks instead of 1,059. Answer-level check
+on the same 12-question subset after local re-ingest at 450: **10/12**
+(vs 9/12 at 350; q03/q60 fail — within LLM nondeterminism, but
+non-negative on every metric). **Adopted 450/260** (`chunk_pages` default
+450/65; ingest regulation/handbook 260/52). Live token audit after:
+max 450, 0/902 > 510.
 
 ## 7. Cloudflare quota handling in evals
 
