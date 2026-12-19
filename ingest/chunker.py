@@ -514,6 +514,71 @@ def _split_numbered_sections(
     return [(txt, h) for h, txt in merged]
 
 
+# Course-description headers in the Courses of Study PDF, e.g.
+#   "CSL202 Data Structures 4 Credits (2-1-2)"
+#   "CSL100 Introduction to Programming 4.5 Credits (2-1-3)"
+# The title may not contain ':', ';' or parentheses, nor another course code, so
+# prose such as "Prerequisite(s): CSL100 Overlap with: NA ..." or "see CSL100 and
+# then CSP203 Software Tools ..." can never be mistaken for the start of a header.
+_COURSE_HEADER_RE = re.compile(
+    r"(?<![A-Za-z0-9])(?P<code>[A-Z]{2,4}\d{3})\s+"
+    r"(?P<title>[A-Za-z](?:(?![A-Z]{2,4}\d{3}\b)[^():;]){2,110}?)\s+"
+    r"(?P<credits>\d+(?:\.\d+)?)\s+Credits?\s*"
+    r"\((?P<ltp>\d+(?:\.\d+)?-\d+(?:\.\d+)?-\d+(?:\.\d+)?)\)"
+)
+_DISCIPLINE_INTRO = "Courses offered in the Discipline"
+
+
+def _split_course_sections(
+    body: str,
+    default_heading: str | None,
+    carry: str | None,
+) -> tuple[list[tuple[str, str | None]] | None, str | None]:
+    """Split a course-description page into one segment per course.
+
+    Each segment is headed "CSL202 Data Structures, 4 Credits (2-1-2)", so the
+    chunk prefix (embedded and full-text indexed) names the course and its credits.
+    Before this, several courses shared one chunk headed by whatever text preceded
+    the first course ("4.5 Credits (2-1-3)", "Prerequisite(s): None"), and a query
+    like "credits of data structures" ranked unrelated chunks above the real one.
+
+    Returns (segments, carry). `segments` is None when the page has no course
+    header (caller falls back to the generic splitter). `carry` is the heading of
+    the last course on the page, used to label the next page's continuation text.
+    """
+    flat = re.sub(r"\s+", " ", body).strip()
+    matches = list(_COURSE_HEADER_RE.finditer(flat))
+    if not matches:
+        return None, carry
+
+    segments: list[tuple[str, str | None]] = []
+    lead = flat[: matches[0].start()].strip()
+    first_prefix = ""
+    if lead:
+        if _DISCIPLINE_INTRO in lead:
+            # Keep "Courses offered in the Discipline of X" with the first course.
+            first_prefix = lead + " "
+        else:
+            # Tail of the previous page's last course description.
+            heading = f"{carry} (continued)"[:120] if carry else default_heading
+            segments.append((lead, heading))
+
+    last_heading: str | None = carry
+    for idx, match in enumerate(matches):
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(flat)
+        text = flat[match.start() : end].strip()
+        if idx == 0 and first_prefix:
+            text = first_prefix + text
+        title = " ".join(match.group("title").split())
+        heading = (
+            f"{match.group('code')} {title}, "
+            f"{match.group('credits')} Credits ({match.group('ltp')})"
+        )[:120]
+        segments.append((text, heading))
+        last_heading = heading
+    return segments, last_heading
+
+
 def _chunk_segment(
     title: str,
     page: int | None,
@@ -557,6 +622,7 @@ def chunk_pages(
         raise ValueError("overlap_tokens must be smaller than max_tokens")
 
     chunks: list[ChunkRecord] = []
+    course_carry: str | None = None  # last course heading, for continuation pages
     for page_item in pages:
         body = page_item.text.strip()
         if not body:
@@ -565,15 +631,29 @@ def chunk_pages(
         explicit = _split_explicit_sections(body)
         if explicit is not None:
             segments = explicit
+            course_carry = None
         else:
             rest, holiday_segments = _extract_holiday_section(body)
             segments = []
             if rest.strip():
-                segments.extend(
-                    _split_numbered_sections(
-                        rest, page_item.heading, has_table=page_item.has_table
+                course_segments = None
+                if page_item.has_table:
+                    course_carry = None
+                else:
+                    course_segments, course_carry = _split_course_sections(
+                        rest, page_item.heading, course_carry
                     )
-                )
+                if course_segments:
+                    segments.extend(course_segments)
+                elif course_carry and not page_item.has_table:
+                    # Long description spilling onto a page with no new course header.
+                    segments.append((rest, f"{course_carry} (continued)"[:120]))
+                else:
+                    segments.extend(
+                        _split_numbered_sections(
+                            rest, page_item.heading, has_table=page_item.has_table
+                        )
+                    )
             segments.extend(holiday_segments)
 
         for seg_text, seg_heading in segments:

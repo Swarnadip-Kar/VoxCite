@@ -14,6 +14,7 @@ import {
 } from "@/lib/llm";
 import { checkRateLimit, extractClientIp, hashClientIp } from "@/lib/redis";
 import { formatSourcesPromptBlock, retrieveSources } from "@/lib/retrieval";
+import { normalizeSttConfusions } from "@/lib/searchSynonyms";
 
 interface ChatRequestBody {
   messages?: Array<{ role?: string; content?: string }>;
@@ -63,17 +64,21 @@ export async function POST(request: Request) {
     // Allow text chat even when Redis is unreachable (§13)
   }
 
-  let retrieval = await retrieveSources(lastUser.content, body.batch);
+  // Repair words speech/typing reliably gets wrong ("leaf policy", "UGBTEC", "credit score")
+  // before searching, and show the LLM the repaired question as well.
+  const question = normalizeSttConfusions(lastUser.content);
+
+  let retrieval = await retrieveSources(question, body.batch);
   if (
     retrieval.dbAvailable &&
     retrieval.sources.length === 0 &&
-    lastUser.content.split(/\s+/).length >= 2
+    question.split(/\s+/).length >= 2
   ) {
-    const rewritten = await rewriteQueryForRetrieval(lastUser.content);
+    const rewritten = await rewriteQueryForRetrieval(question);
     if (
       rewritten &&
-      rewritten.toLowerCase() !== lastUser.content.toLowerCase() &&
-      sharesEnoughTokens(lastUser.content, rewritten)
+      rewritten.toLowerCase() !== question.toLowerCase() &&
+      sharesEnoughTokens(question, rewritten)
     ) {
       const retry = await retrieveSources(rewritten, body.batch);
       if (retry.sources.length > 0) {
@@ -113,7 +118,7 @@ export async function POST(request: Request) {
           ...priorTurns,
           {
             role: "user",
-            content: `SOURCES:\n${sourcesBlock}\n\nQUESTION:\n${lastUser.content}`,
+            content: `SOURCES:\n${sourcesBlock}\n\nQUESTION:\n${question}`,
           },
         ];
 

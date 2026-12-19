@@ -33,6 +33,7 @@ from retrieval import (
     is_source_question,
     normalize_institute_name,
     normalize_model_text,
+    normalize_stt_confusions,
     retrieve_sources,
     strip_citation_markers_for_speech,
     strip_institute_for_search,
@@ -634,6 +635,18 @@ class CampusVoiceAgent(Agent):
                     f"\"{query_text}\". Answer that, and say 'IIT Bhilai' if you need the name."
                 ),
             )
+
+        fixed_text = normalize_stt_confusions(query_text)
+        if fixed_text != query_text:
+            logger.info("Repaired STT confusion: %r -> %r", query_text, fixed_text)
+            turn_ctx.add_message(
+                role="system",
+                content=(
+                    "Speech recognition likely misheard a word. The user actually said: "
+                    f"\"{fixed_text}\". Answer that question."
+                ),
+            )
+            query_text = fixed_text
 
         if not self._explicit_reply_language:
             # Auto mode: reply in the language of THIS turn (script-detected),

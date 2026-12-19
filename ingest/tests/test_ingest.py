@@ -206,3 +206,76 @@ def test_embed_texts_uses_cloudflare_bge(monkeypatch) -> None:
     monkeypatch.delenv("CLOUDFLARE_API_TOKEN")
     with pytest.raises(RuntimeError, match="CLOUDFLARE_ACCOUNT_ID"):
         embeddings_module.embed_texts(["x"], inter_batch_delay=0, max_retries=1)
+
+
+# --- Courses of Study: one chunk per course (text copied from live DB rows) ---------
+
+_P83 = (
+    "Courses offered in the Discipline of Computer Science and Engineering "
+    "CSL100 Introduction to Programming 4.5 Credits (2-1-3) Prerequisite(s): None "
+    "Overlap with: NA Basics of programming using C; Basic UNIX commands. "
+    "CSL202 Data Structures 4 Credits (2-1-2) Prerequisite(s): CSL100 Overlap with: NA "
+    "Stacks, Queues, Lists; Sorting and Searching; Trees, Tree Traversals; Heaps, Binary "
+    "Search; Binary Search Trees, Balanced BSTs; Graphs: Representations, Depth First Search. "
+    "CSP203 Software Tools & Technologies Lab 3 Credits (1-0-4) Prerequisite(s): CSL100 "
+    "Overlap with: NA Basics of Linux: Linux command"
+)
+_P92 = (
+    "DNS, DHCP; Web security. CSL606 Advance Data Structure and Algorithms 3 Credits (3-0-0) "
+    "Prerequisite(s): None Overlap with: CSL202 (10%), and CSL252 (10%) Review of basic Data "
+    "structure: stack Queue linked list, balanced binary search trees."
+)
+_P170 = (
+    "MAL504 Data Structure 4 Credits (2-1-2) Prerequisite(s): MAL400 Overlap with: NA The "
+    "content of this course is exactly overlapping with CSL202 and the same will be offered "
+    "by the discipline of Computer Science and Engineering. MAL505 Database Management "
+    "Systems 4 Credits (3-0-2) Prerequisite(s): None Overlap with: NA Intro to databases."
+)
+
+
+def _headings(chunks):
+    return [c.heading for c in chunks]
+
+
+def test_course_pages_split_into_one_chunk_per_course() -> None:
+    chunks = chunk_pages("Courses of Study", [ExtractedPage(page=83, heading="4.5 Credits (2-1-3)", text=_P83)])
+    assert _headings(chunks) == [
+        "CSL100 Introduction to Programming, 4.5 Credits (2-1-3)",
+        "CSL202 Data Structures, 4 Credits (2-1-2)",
+        "CSP203 Software Tools & Technologies Lab, 3 Credits (1-0-4)",
+    ]
+    ds = chunks[1].content
+    assert ds.startswith("[Courses of Study | CSL202 Data Structures, 4 Credits (2-1-2)]")
+    assert "Stacks, Queues, Lists" in ds
+    assert "Introduction to Programming" not in ds  # no bleed from the neighbouring course
+    # Discipline intro stays attached to the first course so the discipline is searchable.
+    assert "Discipline of Computer Science and Engineering" in chunks[0].content
+
+
+def test_course_header_not_fooled_by_prerequisite_or_overlap_text() -> None:
+    chunks = chunk_pages("Courses of Study", [ExtractedPage(page=92, heading=None, text=_P92)])
+    # Tail of the previous page's course has no header here; CSL606 is the only real header.
+    assert "CSL606 Advance Data Structure and Algorithms, 3 Credits (3-0-0)" in _headings(chunks)
+    assert not any(h and h.startswith("CSL202") for h in _headings(chunks))
+
+    chunks = chunk_pages("Courses of Study", [ExtractedPage(page=170, heading=None, text=_P170)])
+    assert _headings(chunks) == [
+        "MAL504 Data Structure, 4 Credits (2-1-2)",
+        "MAL505 Database Management Systems, 4 Credits (3-0-2)",
+    ]
+
+
+def test_continuation_pages_inherit_the_last_course_heading() -> None:
+    pages = [
+        ExtractedPage(page=92, heading=None, text=_P92),
+        ExtractedPage(page=93, heading="Prerequisite(s): None", text="Advanced topics: Amortised analysis; Disjoint sets."),
+    ]
+    chunks = chunk_pages("Courses of Study", pages)
+    cont = [c for c in chunks if c.page == 93]
+    assert cont and cont[0].heading == "CSL606 Advance Data Structure and Algorithms, 3 Credits (3-0-0) (continued)"
+
+
+def test_non_course_pages_are_untouched() -> None:
+    text = "2.5.2 Vacation\nThe Institute has inter-semester break.\n2.5.3 Absence\nLeave needs permission."
+    chunks = chunk_pages("UG Manual", [ExtractedPage(page=12, heading=None, text=text)])
+    assert chunks and all("Credits (" not in (c.heading or "") for c in chunks)

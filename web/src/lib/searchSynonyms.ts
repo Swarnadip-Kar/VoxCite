@@ -37,6 +37,33 @@ const HOLIDAY_SYNONYMS: Record<string, string> = {
 const SPECIFIC_FESTIVAL_RE =
   /\b(?:puja|pujo|durga\s+puja|dussehra|dussehara|diwali|deepavali|eid|bakrid|holi|christmas)\b/i;
 
+// Mirror of agent/retrieval.py normalize_stt_confusions: unambiguous misheard/mistyped
+// words are rewritten in the query itself (unlike the synonym expansion, which only
+// appends terms), so retrieval and the LLM both see what the student meant.
+const STT_CONFUSIONS: Array<[RegExp, string]> = [
+  // "leaf policy" -> "leave policy" (only before a word that makes the meaning clear)
+  [
+    /\bleaf\b(?=\s+(?:policy|policies|rules?|application|request|days?|of absence|entitlements?|during|for|in|without)\b)/gi,
+    "leave",
+  ],
+  // "UGBTEC", "UG BTec", "ug b tech", "U.G. B.Tech" -> "UG BTech"
+  [/\bu\.?\s?g\.?\s?b\.?\s?te[ck]h?\b/gi, "UG BTech"],
+  // "CSC", "NCSC", "C S E" -> "CSE" (the documents only ever say CSE)
+  [/\b(?:n?csc|c\.?\s?s\.?\s?e\.?)(?=\W|$)/gi, "CSE"],
+  // "credit score(s)", "credit points", "credit marks" -> "credits"
+  [/\bcredit\s+(?:scores?|points?|marks?)\b/gi, "credits"],
+];
+
+export function normalizeSttConfusions(text: string): string {
+  return STT_CONFUSIONS.reduce((acc, [pattern, replacement]) => acc.replace(pattern, replacement), text);
+}
+
+// Users say "data structures score" for credits. Bare "score" is appended-to rather than
+// replaced because it can legitimately mean CGPA/marks.
+const SCORE_RE = /\bscores?\b/i;
+const NON_CREDIT_SCORE_RE =
+  /\b(?:cgpa|sgpa|cpi|spi|gpa|grades?|marks?|exams?|jee|gate|cutoff|rank|result|percentile)\b/i;
+
 export function expandSearchSynonyms(text: string): string {
   const hasFestival = SPECIFIC_FESTIVAL_RE.test(text);
   const extra = Object.entries(HOLIDAY_SYNONYMS)
@@ -48,6 +75,9 @@ export function expandSearchSynonyms(text: string): string {
     .map(([, synonyms]) => synonyms);
   if (/\b(?:this|current)\s+year\b/i.test(text)) {
     extra.push(String(new Date().getFullYear()));
+  }
+  if (SCORE_RE.test(text) && !NON_CREDIT_SCORE_RE.test(text)) {
+    extra.push("credits course");
   }
   return extra.length > 0 ? `${text} ${extra.join(" ")}` : text;
 }

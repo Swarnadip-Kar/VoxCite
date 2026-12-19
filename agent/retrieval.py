@@ -94,6 +94,36 @@ def strip_institute_for_search(text: str) -> str:
     return stripped if len(stripped.split()) >= 2 else text
 
 
+# --- Speech-to-text confusions seen in live transcripts ---------------------------------
+# Unlike the synonym expansion below (which only APPENDS search terms), these are
+# unambiguous misheard words, so they are rewritten in the query itself and the LLM is
+# told what the user actually said (see pipeline.on_user_turn_completed).
+_STT_CONFUSIONS: tuple[tuple[re.Pattern[str], str], ...] = (
+    # "leaf policy" -> "leave policy" (only before a word that makes the meaning clear)
+    (
+        re.compile(
+            r"\bleaf\b(?=\s+(?:policy|policies|rules?|application|request|days?|of absence|"
+            r"entitlements?|during|for|in|without)\b)",
+            re.IGNORECASE,
+        ),
+        "leave",
+    ),
+    # "UGBTEC", "UG BTec", "ug b tech", "U.G. B.Tech" -> "UG BTech"
+    (re.compile(r"\bu\.?\s?g\.?\s?b\.?\s?te[ck]h?\b", re.IGNORECASE), "UG BTech"),
+    # "CSC", "NCSC", "C S E" -> "CSE" (the documents only ever say CSE)
+    (re.compile(r"\b(?:n?csc|c\.?\s?s\.?\s?e\.?)(?=\W|$)", re.IGNORECASE), "CSE"),
+    # "credit score(s)", "credit points", "credit marks" -> "credits"
+    (re.compile(r"\bcredit\s+(?:scores?|points?|marks?)\b", re.IGNORECASE), "credits"),
+)
+
+
+def normalize_stt_confusions(text: str) -> str:
+    """Rewrite words speech recognition (or a typo) reliably gets wrong for this domain."""
+    for pattern, replacement in _STT_CONFUSIONS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
 # Colloquial festival names users speak ("Puja vacation") rarely appear verbatim
 # in official documents, which say "Dussehra / Vijaya Dashmi" within the
 # "Mid-Semester break" window. ILIKE over all chunks finds zero "Puja" hits,
@@ -141,6 +171,13 @@ _SPECIFIC_FESTIVAL_RE = re.compile(
 )
 
 
+_SCORE_RE = re.compile(r"\bscores?\b", re.IGNORECASE)
+_NON_CREDIT_SCORE_RE = re.compile(
+    r"\b(?:cgpa|sgpa|cpi|spi|gpa|grades?|marks?|exams?|jee|gate|cutoff|rank|result|percentile)\b",
+    re.IGNORECASE,
+)
+
+
 def expand_search_synonyms(text: str) -> str:
     """Append curated holiday/leave synonym terms and current year for 'this year' queries."""
     has_festival = bool(_SPECIFIC_FESTIVAL_RE.search(text))
@@ -152,6 +189,10 @@ def expand_search_synonyms(text: str) -> str:
     ]
     if re.search(r"\b(?:this|current)\s+year\b", text, re.IGNORECASE):
         extra.append(str(datetime.now().year))
+    # Users say "data structures score" / "credit score" for credits. Bare "score" is
+    # appended-to rather than replaced because it can legitimately mean CGPA/marks.
+    if _SCORE_RE.search(text) and not _NON_CREDIT_SCORE_RE.search(text):
+        extra.append("credits course")
     return f"{text} {' '.join(extra)}" if extra else text
 
 
