@@ -12,7 +12,7 @@ baseline.
 
 | Suite | Path | Command | Latest result (19 Dec 2026) |
 | --- | --- | --- | --- |
-| Python unit/integration | `agent/tests/`, `ingest/tests/` | `.venv/bin/python -m pytest agent/tests ingest/tests -q` | **131 passed** |
+| Python unit/integration | `agent/tests/`, `ingest/tests/` | `.venv/bin/python -m pytest agent/tests ingest/tests -q` | **132 passed** |
 | Web unit (`node:test`) | `web/src/lib/*.test.ts` | `cd web && node --test src/lib/*.test.ts` | **21 passed** |
 | Typecheck + lint + build | `web/` | `npx tsc --noEmit && npm run lint && npm run build` | all clean |
 | Golden text eval (70q) | `evals/golden.yaml`, `evals/run.py` | see §3 | **63/70 passed** (`evals/last-run.json`) |
@@ -30,7 +30,7 @@ local BGE backend — vector-space parity with Cloudflare verified in §5.
 
 ---
 
-## 2. Python unit tests (131)
+## 2. Python unit tests (132)
 
 - `agent/tests/test_pipeline.py` — config/env, turn handling, STT repair,
   rewrite-token guard, source-question handling, follow-up retry, reply
