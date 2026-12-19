@@ -8,6 +8,12 @@ Every factual answer about IIT Bhilai rules, curriculum, calendar dates, or CCPS
 
 ---
 
+## Demo
+
+[![Watch the VoxCite Demo](docs/demo-thumbnail.png)](https://drive.google.com/file/d/1o1vmVbWYSxGCuXpUrG1mFBeZVP6ipc0v/view?usp=drive_link)
+
+---
+
 ## Architecture
 
 ```text
