@@ -56,8 +56,8 @@ Latest full run (19 Dec 2026, hybrid retrieval, top_k=3; `evals/last-run.json`):
 
 The 70-question set adds the first Courses of Study coverage (12 questions: credits by code/title, L-T-P, labs, prerequisites, STT-garbled variants) — the old set's page-in-top3 never measured that document.
 
-### Voice-Pipeline End-to-End Evaluation (`evals/voice_eval.py`, 11 Scenarios)
-- **9 / 11 passed** (19 Dec 2026 run; known misses: minimum-CGPA Hinglish retrieval q41, split-holiday multi-doc crowding). Scenarios cover leave policy, Puja holidays, split-turn holiday lists, all 17 holidays in 2027, Prophet Mohammad's Birthday, Hinglish add/drop, and vacation terminology.
+### Voice-Pipeline End-to-End Evaluation (`evals/voice_eval.py`, 12 Scenarios)
+- **9 / 11 passed** in the last full run (19 Dec 2026; 12th title-bracket regression scenario added since, verified standalone; known misses: minimum-CGPA Hinglish retrieval q41, split-holiday multi-doc crowding). Scenarios cover leave policy, Puja holidays, split-turn holiday lists, all 17 holidays in 2027, Prophet Mohammad's Birthday, Hinglish add/drop, and vacation terminology.
 
 ### Latency & Load Summary
 - **Retrieval (`retrieve_sources`):** `775–1081 ms` with Cloudflare vector search; `718–1083 ms` median `916.2 ms` under FTS fallback (no retrieval latency increase).

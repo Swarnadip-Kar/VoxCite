@@ -16,7 +16,7 @@ baseline.
 | Web unit (`node:test`) | `web/src/lib/*.test.ts` | `cd web && node --test src/lib/*.test.ts` | **21 passed** |
 | Typecheck + lint + build | `web/` | `npx tsc --noEmit && npm run lint && npm run build` | all clean |
 | Golden text eval (70q) | `evals/golden.yaml`, `evals/run.py` | see §3 | **63/70 passed** (`evals/last-run.json`) |
-| Voice-pipeline eval (11 scenarios) | `evals/voice_eval.py` | see §4 | **9/11 passed** |
+| Voice-pipeline eval (12 scenarios) | `evals/voice_eval.py` | see §4 | **9/11 passed** (last full run; +1 regression scenario since) |
 | Load test (mocked LLM, 20 concurrent) | `evals/load_test.py` | `.venv/bin/python evals/load_test.py` | 20/20 (18 Dec measurement) |
 | Offline chunk-token audit | ad-hoc script (§5) | tokenizer over live `chunks.content` | **max 450 tokens, 0/902 > 510** |
 | Offline recall@k audit | ad-hoc script (§5) | local embeddings + `search_chunks` | recall@3 85.5% → @5 90.9% (see §6) |
@@ -94,14 +94,18 @@ Courses of Study subset (q58–q61, q63–q70) measured 2026-12-19: page-in-top3
 100% in both the prod run (FTS+catalogue mode during quota exhaustion) and
 the local hybrid runs.
 
-## 4. Voice-pipeline eval (11 scenarios)
+## 4. Voice-pipeline eval (12 scenarios)
 
 `evals/voice_eval.py` drives `CampusVoiceAgent.on_user_turn_completed`
 in-process against live Neon + Groq, including multi-turn split/transcript
 scenarios. Run with backup-account env overrides (shell env wins over
 `.env`, which the script loads with `override=False`).
 
-**Latest (19 Dec 2026, on the 450-token index): 9/11 passed.** Failures:
+**Latest full run (19 Dec 2026, on the 450-token index): 9/11 passed.**
+Since then one regression scenario was added (`title_bracket_awards`:
+model must not emit `[UG Manual]`-style title brackets; sources must be
+non-empty — the live 19 Dec failure; verified passing standalone, full
+12-scenario rerun pending quota). Failures in the last full run:
 `q41` minimum-CGPA (sources miss UG Manual p.22 — same miss in offline
 recall@5; q01 passed this run), and `transcript_split_holidays` (answer
 lists only the Winter&Summer 2027 calendar; the Monsoon 2026 holidays are

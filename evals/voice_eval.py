@@ -77,6 +77,10 @@ async def main() -> int:
         ("q52", by_id["q52"]["question"], [], ["mid-semester break", "inter-semester"], None, None),
         ("q56", by_id["q56"]["question"], [], ["republic day", "holi", "independence day", "diwali", "christmas"], "Academic Calendar 2026-27 Winter & Summer", 1),
         ("q57", by_id["q57"]["question"], [], ["26 august 2026"], "Academic Calendar 2026-27 Monsoon", 1),
+        # Live regression 19 Dec 2026: model wrote "[UG Manual]" instead of
+        # "[S1]" -> correct answer stored unverified, no source card. Covers
+        # both layers (prompt compliance + code title-bracket mapping).
+        ("title_bracket_awards", "I want to know about the awards given to top performing students in IIT Bhilai.", [], ["medal"], None, None),
     ]
 
     base_cfg = AgentConfig.from_env()
@@ -106,7 +110,11 @@ async def main() -> int:
                 for s in sources
             )
         )
-        ok = facts_ok and src_ok
+        title_brackets_ok = "[" not in spoken or not any(
+            marker in spoken
+            for marker in ("[UG Manual]", "[Students' Handbook]", "[Courses of Study]")
+        )
+        ok = facts_ok and src_ok and title_brackets_ok
         if ok:
             passed += 1
         print(f"[{'PASS' if ok else 'FAIL'}] {cid} ({ms:.0f}ms): {q}")
