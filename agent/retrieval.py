@@ -338,6 +338,36 @@ def parse_citation_markers(
     return cleaned, cited
 
 
+_NUMBER_TOKEN_RE = re.compile(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?")
+
+
+def unsupported_numbers(answer_text: str, cited: list[SourceItem]) -> list[str]:
+    """Numbers/dates in the answer that appear in none of the cited sources.
+
+    Provenance check recorded per turn (not a speech blocker: voice audio
+    streams before the full reply exists). A number can be supported yet
+    belong to the wrong course — that class is handled by the structured
+    course catalogue, not by this check.
+    """
+    if not cited:
+        return []
+    haystacks = [normalize_model_text(s.content).lower() for s in cited]
+    cleaned = _MARKER_GROUP_RE.sub("", normalize_model_text(answer_text)).lower()
+    unsupported: list[str] = []
+    for token in _NUMBER_TOKEN_RE.findall(cleaned):
+        value = token.replace(",", "")
+        normalized = str(int(float(value))) if re.fullmatch(r"\d+\.0+", value) else value
+        variants = {token, value, normalized}
+        if not any(
+            variant in haystack or variant.replace(".", "") in haystack.replace(".", "")
+            for haystack in haystacks
+            for variant in variants
+        ):
+            if token not in unsupported:
+                unsupported.append(token)
+    return unsupported
+
+
 def strip_citation_markers_for_speech(text: str) -> str:
     """Remove [S1]..[S9] markers (including spaced/grouped variants) before TTS."""
     cleaned = _MARKER_GROUP_RE.sub("", normalize_model_text(text))

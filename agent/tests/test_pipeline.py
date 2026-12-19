@@ -387,7 +387,7 @@ async def test_source_question_uses_previous_turn_sources(monkeypatch) -> None:
 
     monkeypatch.setattr("pipeline.retrieve_sources", fake_retrieve)
     agent = CampusVoiceAgent(config=AgentConfig())
-    agent.last_turn_sources = [_source()]  # previous turn's cited source (UG Manual p15)
+    agent.last_turn_cited_sources = [_source()]  # previous turn's cited source (UG Manual p15)
     ctx = _FakeTurnCtx()
     await agent.on_user_turn_completed(
         ctx, SimpleNamespace(text_content="What is the source of the answer?")

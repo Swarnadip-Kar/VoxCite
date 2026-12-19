@@ -3,6 +3,68 @@ import { embedQuery } from "./embeddings";
 import { buildSourceUrl, SourceItem } from "./citations";
 import { passesRetrievalGate, resolveMinFtsRankFallback } from "./retrievalGate";
 import { expandSearchSynonyms } from "./searchSynonyms";
+import {
+  courseSourceContent,
+  matchCourses,
+  parseCourseQuery,
+  type CourseRow,
+} from "./courses";
+
+interface CourseDbRow {
+  code: string;
+  title: string;
+  credits: string | number;
+  ltp: string;
+  page: number | null;
+  doc_title: string;
+  official_url: string;
+}
+
+// DB fetch for the structured course catalogue (courses.ts stays pure for
+// node:test). Fails soft to [] until migration 012 is applied and Courses
+// of Study is re-ingested.
+async function lookupCourseSources(queryText: string): Promise<RetrievedSource[]> {
+  const { code, tokens: queryTokens } = parseCourseQuery(queryText);
+  if (!code && queryTokens.size === 0) return [];
+  try {
+    const pool = getPool();
+    const res = await pool.query<CourseDbRow>(
+      `select c.code, c.title, c.credits, c.ltp, c.page, d.title as doc_title, d.official_url
+       from courses c
+       join documents d on d.id = c.document_id and d.status = 'active'`,
+    );
+    const rows: CourseRow[] = res.rows.map((r) => ({
+      code: r.code,
+      title: r.title,
+      credits: Number(r.credits),
+      ltp: r.ltp,
+      page: r.page,
+      docTitle: r.doc_title,
+      officialUrl: r.official_url,
+    }));
+    return matchCourses(rows, queryText).map((course, idx) => {
+      const content = courseSourceContent(course);
+      return {
+        id: `S${idx + 1}`,
+        title: course.docTitle,
+        page: course.page,
+        url: buildSourceUrl(course.officialUrl, course.page),
+        snippet: content,
+        content,
+        cosineSimilarity: null,
+        rrfScore: 0,
+        appliesTo: null,
+        academicYear: null,
+      };
+    });
+  } catch (err) {
+    console.error(
+      "[courses] catalogue lookup unavailable, continuing without it:",
+      err instanceof Error ? err.message : "unknown error",
+    );
+    return [];
+  }
+}
 
 export interface RetrievedSource extends SourceItem {
   content: string;
@@ -59,6 +121,10 @@ export async function retrieveSources(
   const minFtsRankFallback = resolveMinFtsRankFallback(process.env.MIN_FTS_RANK_FALLBACK);
 
   const expandedQuery = expandSearchSynonyms(queryText);
+  // Structured course catalogue (migration 012): code-verified rows are
+  // prepended as S1.. and chunk sources renumbered after them. Fails soft
+  // to [] before migration/re-ingest.
+  const courseSources = await lookupCourseSources(queryText);
   const vector = await embedQuery(expandedQuery);
   const vectorParam = vector ? `[${vector.join(",")}]` : null;
 
@@ -71,7 +137,7 @@ export async function retrieveSources(
 
     const rows = res.rows;
     if (rows.length === 0) {
-      return { sources: [], dbAvailable: true, usedVectorSearch: vector !== null };
+      return { sources: courseSources, dbAvailable: true, usedVectorSearch: vector !== null };
     }
 
     // Dual gate: weak cosine alone must not discard strong FTS hits
@@ -79,11 +145,13 @@ export async function retrieveSources(
     // Skipped when the embedding call failed (e.g. HTTP 429): FTS-only
     // degradation returns whatever FTS found, matching the Python agent.
     if (vector !== null && !passesRetrievalGate(rows, minCosine, minFtsRankFallback)) {
-      return { sources: [], dbAvailable: true, usedVectorSearch: true };
+      // Catalogue rows are code-verified and independent of the embedding
+      // gate, so they survive a gate failure that discards chunk hits.
+      return { sources: courseSources, dbAvailable: true, usedVectorSearch: true };
     }
 
-const sources: RetrievedSource[] = rows.map((row, idx) => ({
-      id: `S${idx + 1}`,
+const chunkSources: RetrievedSource[] = rows.map((row, idx) => ({
+      id: `S${courseSources.length + idx + 1}`,
       title: row.title,
       page: row.page,
       url: buildSourceUrl(row.official_url, row.page),
@@ -95,6 +163,7 @@ const sources: RetrievedSource[] = rows.map((row, idx) => ({
       academicYear: row.academic_year,
     }));
 
+    const sources = [...courseSources, ...chunkSources];
     return {
       sources,
       dbAvailable: true,

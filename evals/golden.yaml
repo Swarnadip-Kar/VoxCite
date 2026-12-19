@@ -420,3 +420,42 @@ questions:
     expected_page: 1
     expected_facts: ["26 august 2026", "26/08/2026"]
     fact_mode: "any"
+
+  # --- Course-credit exact-match + STT-garble variants (live transcript 19 Dec 2026) ---
+  # Regression target: "data structures" must return CSL202 (4 credits, p83),
+  # never the near-match CSL606 Advanced Data Structure and Algorithms.
+  - id: q58
+    category: factual
+    question: "How many credits is data structures?"
+    expected_doc: "Courses of Study"
+    expected_page: 83
+    expected_facts: ["csl202", "4"]
+
+  - id: q59
+    category: factual
+    question: "I think there is a data structure credit score for UGBTEC students. How many credits?"
+    expected_doc: "Courses of Study"
+    expected_page: 83
+    expected_facts: ["csl202", "4"]
+
+  - id: q60
+    category: factual
+    question: "What is the credit of advanced data structure course?"
+    expected_doc: "Courses of Study"
+    expected_page: 92
+    expected_facts: ["csl606", "3"]
+
+  - id: q61
+    category: factual
+    question: "how many credits is computer organization and architecture course?"
+    expected_doc: "Courses of Study"
+    expected_page: null
+    expected_facts: ["csl251", "4"]
+
+  - id: q62
+    category: factual
+    question: "Can you tell me about the leaf policy of IIT Bhilai?"
+    expected_doc: "UG Manual"
+    expected_page: 27
+    expected_facts: ["9", "nine"]
+    fact_mode: "any"

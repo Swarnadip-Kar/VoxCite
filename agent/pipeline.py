@@ -22,19 +22,24 @@ from livekit.agents import (
 )
 from livekit.plugins import deepgram, groq, openai, silero
 
+from courses import CourseMatch, course_source_content, lookup_courses
 from db import ActiveAgentVersion
 from events import EventPublisher
 from retrieval import (
     SourceItem,
+    build_source_url,
     format_sources_block,
     is_followup_cue,
     is_meta_request,
     is_smalltalk,
+    is_refusal_or_clarification,
     is_source_question,
     normalize_institute_name,
     normalize_model_text,
     normalize_stt_confusions,
+    parse_citation_markers,
     retrieve_sources,
+    unsupported_numbers,
     strip_citation_markers_for_speech,
     strip_institute_for_search,
 )
@@ -50,6 +55,8 @@ For everything else (greetings, thanks, general knowledge such as how many IITs 
 If the rule depends on admission batch or academic year and you do not know it, ask. When both the UG Manual (all UG batches) and Students' Handbook (batches up to 2022-23 Winter) appear in SOURCES and differ, give the current UG Manual rule first and briefly note the legacy handbook rule for pre-2023 batches.
 In IIT Bhilai's calendar, 'Puja holidays' or 'Puja vacation' refers to Dussehra / Vijaya Dashmi and the Monsoon Mid-Semester break when listed in SOURCES. Write dates with month names (for example, 30 April 2027 instead of 30/04/2027). Never claim a partial subset is the complete list of holidays if SOURCES lists more; when asked for all holidays in a year or period, include every matching holiday from SOURCES concisely.
 If the user asks to create a help request with an email, ask for their consent before calling create_help_request with contact_email.
+Exact-match rule: if the course named in SOURCES is not an exact match for the course asked about, say so in one clause (for example, 'Advanced Data Structure and Algorithms is a different course from Data Structures') instead of presenting it as the answer. If several catalogue rows match the asked course, name the code and title of the one you quote and mention the others briefly.
+Reply in plain spoken sentences only: no markdown bullets, asterisks, backticks or headings.
 Keep normal spoken answers under three short sentences (unless listing all holidays requested by the user)."""
 
 # Scripted greeting (session.say in on_enter): word-for-word scope guarantee
@@ -453,13 +460,26 @@ _REWRITE_STOPWORDS = frozenset(
 
 
 def _previous_user_text(turn_ctx: llm.ChatContext, query_text: str) -> str:
-    """Most recent earlier user text in this conversation (skips current message)."""
+    """Earlier user context for retrieval, joining mid-sentence fragments.
+
+    Walks newest-first collecting fragments until the joined text ends a
+    sentence (>=4 words and terminal punctuation) or 3 messages are taken.
+    This matters for splits like "...credits is the data" / "course?": the
+    newest fragment alone ("course?") drops "credits" from the search, and
+    a follow-up after it ("And the data structures,") loses it entirely.
+    """
+    fragments: list[str] = []
     for item in reversed(turn_ctx.items):
+        if len(fragments) >= 3:
+            break
         if isinstance(item, llm.ChatMessage) and item.role == "user":
             prev = (item.text_content or "").strip()
             if prev and prev != query_text:
-                return prev
-    return ""
+                fragments.append(prev)
+                joined = " ".join(reversed(fragments))
+                if len(joined.split()) >= 4 and joined.rstrip().endswith((".", "?", "!")):
+                    return joined
+    return " ".join(reversed(fragments))
 
 
 def _shares_enough_tokens(original: str, rewritten: str) -> bool:
@@ -557,6 +577,12 @@ class CampusVoiceAgent(Agent):
         self._seq_counter = seq_counter
 
         self.last_turn_sources: list[SourceItem] = []
+        # Provenance recorded as data once the reply exists: sources the
+        # answer actually cited (not merely retrieved). Source questions,
+        # the client panel and evals all read this record.
+        self.last_turn_cited_sources: list[SourceItem] = []
+        self.last_turn_unverified: bool = False
+        self.last_turn_unsupported_numbers: list[str] = []
         self.last_retrieval_ms: float | None = None
         self.last_db_available: bool = True
         self.last_raw_reply_text: str = ""
@@ -566,6 +592,31 @@ class CampusVoiceAgent(Agent):
         # Auto sessions mirror per-turn and fall back to this base English voice.
         self._explicit_reply_language = bool(self._config.reply_language)
         self._base_tts_model = self._config.tts_model
+
+    def record_cited_sources(
+        self, raw_text: str
+    ) -> tuple[str, list[SourceItem], bool, list[str]]:
+        """Parse/validate this turn's markers and record provenance on the agent.
+
+        Returns (cleaned_text, cited, unverified, unsupported_numbers).
+        Called by main.py wherever citations were previously re-parsed
+        ad hoc; the recorded cited list is what the next source question
+        answers from.
+        """
+        supplied = list(self.last_turn_sources)
+        cleaned, cited = parse_citation_markers(raw_text, supplied)
+        unverified = bool(
+            supplied and not cited and not is_refusal_or_clarification(cleaned)
+        )
+        unsupported = unsupported_numbers(cleaned, cited)
+        self.last_turn_cited_sources = cited
+        self.last_turn_unverified = unverified
+        self.last_turn_unsupported_numbers = unsupported
+        if unverified:
+            logger.warning(
+                "Unverified reply (sources supplied, none cited): %r", cleaned[:200]
+            )
+        return cleaned, cited, unverified, unsupported
 
     def _get_rewrite_llm(self) -> llm.LLM:
         """Fast fallback model used only for garbled-query rewrites.
@@ -615,9 +666,14 @@ class CampusVoiceAgent(Agent):
     ) -> None:
         raw_text = (new_message.text_content or "").strip()
         # Snapshot before reset: "what is the source of that answer?" turns
-        # are answered from the PREVIOUS turn's sources, never by searching.
-        prev_turn_sources = list(self.last_turn_sources)
+        # are answered from the PREVIOUS turn's CITED sources (recorded by
+        # record_cited_sources), never by searching and never from merely
+        # retrieved sources, which the previous answer may never have used.
+        prev_turn_sources = list(self.last_turn_cited_sources)
         self.last_turn_sources = []
+        self.last_turn_cited_sources = []
+        self.last_turn_unverified = False
+        self.last_turn_unsupported_numbers = []
         self.last_retrieval_ms = None
         self.last_db_available = True
         self.last_raw_reply_text = ""
@@ -699,7 +755,7 @@ class CampusVoiceAgent(Agent):
                     role="system",
                     content=(
                         "The student is asking for the source of your previous answer. "
-                        f"That answer was based on these sources: {listing}. "
+                        f"That answer cited these sources: {listing}. "
                         "Name the document and page (or webpage) in one short sentence. "
                         "Do not invent other sources."
                     ),
@@ -776,9 +832,14 @@ class CampusVoiceAgent(Agent):
             )
             return
 
-        if not result.sources and len(query_text.split()) >= 2:
-            # Garble signature: nothing matched. Give the transcript one
-            # contextual second chance (human-style reinterpretation) and retry.
+        # Garble signatures: nothing matched, or only a weak FTS-fallback
+        # match survived the gate (best cosine below the configured floor).
+        # Previously only the empty case rewrote, so a garbled question that
+        # retrieved any irrelevant chunk never got its second chance.
+        _cosines = [s.cosine_similarity for s in result.sources if s.cosine_similarity is not None]
+        _best_cos = max(_cosines) if _cosines else None
+        _weak = bool(result.sources) and _best_cos is not None and _best_cos < self._config.min_cosine_similarity
+        if (not result.sources or _weak) and len(query_text.split()) >= 2:
             rewritten = await rewrite_garbled_query(query_text, self._get_rewrite_llm())
             if (
                 rewritten
@@ -794,7 +855,15 @@ class CampusVoiceAgent(Agent):
                     embedding_model=self._config.embedding_model,
                     embedding_dim=self._config.embedding_dim,
                 )
-                if retry.sources:
+                _retry_cosines = [
+                    s.cosine_similarity for s in retry.sources if s.cosine_similarity is not None
+                ]
+                _retry_best = max(_retry_cosines) if _retry_cosines else None
+                _improved = bool(retry.sources) and (
+                    not result.sources
+                    or (_retry_best is not None and (_best_cos is None or _retry_best > _best_cos))
+                )
+                if _improved:
                     result = retry
                     self.last_turn_sources = result.sources
                     self.last_retrieval_ms = round(result.elapsed_ms, 1)
@@ -835,6 +904,36 @@ class CampusVoiceAgent(Agent):
                         ),
                     )
 
+        # Structured course catalogue: for credit/course questions, prepend
+        # code-verified catalogue rows as cited sources. This runs even when
+        # chunk retrieval found nothing (or the wrong course), needs no
+        # embeddings, and surfaces ambiguity (same title, several programs)
+        # to the model instead of letting it silently pick a near-match.
+        course_matches: list[CourseMatch] = await lookup_courses(search_text)
+        if course_matches:
+            course_sources = [
+                SourceItem(
+                    id=f"S{idx}",
+                    title=m.course.doc_title,
+                    page=m.course.page,
+                    url=build_source_url(m.course.official_url, m.course.page),
+                    snippet=course_source_content(m),
+                    content=course_source_content(m),
+                )
+                for idx, m in enumerate(course_matches, start=1)
+            ]
+            offset = len(course_sources)
+            renumbered = [
+                replace(s, id=f"S{offset + i}") for i, s in enumerate(result.sources, start=1)
+            ]
+            result = replace(result, sources=course_sources + renumbered)
+            self.last_turn_sources = result.sources
+            logger.info(
+                "Course catalogue matches for %r: %s",
+                search_text[:80],
+                [(m.course.code, m.score) for m in course_matches],
+            )
+
         if not result.sources:
             turn_ctx.add_message(
                 role="system",
@@ -860,6 +959,12 @@ class CampusVoiceAgent(Agent):
                 f"{sources_block}\n\n"
                 f"Cite each factual sentence using its marker like [S1]. "
                 f"Never write URLs or page numbers. Write dates with month names (e.g. 30 April 2027). "
+                f"Exact-match rule: if the course named in SOURCES is not an exact match for the course "
+                f"asked about, say so in one clause (for example, 'Advanced Data Structure and Algorithms "
+                f"is a different course from Data Structures') instead of presenting it as the answer. "
+                f"If several catalogue rows match the asked course, name the code and title of the one "
+                f"you quote, and mention the others briefly. "
+                f"Reply in plain spoken sentences only: no markdown bullets, asterisks, backticks or headings. "
                 f"Keep normal spoken answers under three short sentences (if asked for all holidays, list all matching ones from SOURCES concisely)."
             ),
         )

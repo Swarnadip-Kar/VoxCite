@@ -47,6 +47,22 @@ class ExtractedPage:
 
 
 @dataclass(frozen=True)
+class CourseRecord:
+    """One structured course-catalogue row parsed from a course header.
+
+    Stored in the `courses` table at ingest (migration 012) so credit
+    questions are answered by a code-verified lookup, not by hoping the
+    right chunk wins hybrid retrieval.
+    """
+
+    code: str
+    title: str
+    credits: float
+    ltp: str
+    page: int | None
+
+
+@dataclass(frozen=True)
 class ChunkRecord:
     page: int | None
     heading: str | None
@@ -577,6 +593,39 @@ def _split_course_sections(
         segments.append((text, heading))
         last_heading = heading
     return segments, last_heading
+
+
+def extract_course_catalogue(pages: list[ExtractedPage]) -> list[CourseRecord]:
+    """Parse structured course rows from course-description headers.
+
+    Uses the same `_COURSE_HEADER_RE` as the per-course chunk splitter, so
+    prose mentions ("Prerequisite(s): CSL100", "Overlap with: CSL202 (10%)")
+    can never become catalogue rows. Table pages are excluded: their
+    scrambled layout would yield unreliable code/title/credit triples, and
+    the description pages carry the authoritative header instead.
+    """
+    records: list[CourseRecord] = []
+    seen: set[tuple[str, int | None]] = set()
+    for page_item in pages:
+        if page_item.has_table or not page_item.text.strip():
+            continue
+        flat = re.sub(r"\s+", " ", page_item.text).strip()
+        for match in _COURSE_HEADER_RE.finditer(flat):
+            code = match.group("code")
+            key = (code, page_item.page)
+            if key in seen:
+                continue
+            seen.add(key)
+            records.append(
+                CourseRecord(
+                    code=code,
+                    title=" ".join(match.group("title").split()),
+                    credits=float(match.group("credits")),
+                    ltp=match.group("ltp"),
+                    page=page_item.page,
+                )
+            )
+    return records
 
 
 def _chunk_segment(

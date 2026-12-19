@@ -23,7 +23,7 @@ from pipeline import (
     stt_settings_for_choice,
 )
 from redis_client import UpstashRedisClient
-from retrieval import is_refusal_or_clarification, parse_citation_markers
+
 
 # Load root .env / .env.local or agent-local .env if present (never overrides existing env vars)
 _AGENT_DIR = Path(__file__).resolve().parent
@@ -151,13 +151,11 @@ async def entrypoint(ctx: JobContext) -> None:
         task.add_done_callback(pending_publish_tasks.discard)
 
     def _publish_sources_packet(raw_text: str, turn_seq: int) -> tuple[str, list[dict[str, Any]], bool]:
+        # Record provenance on the agent (cited sources, unverified flag,
+        # numbers unsupported by cited sources) so later source questions
+        # and turn events read data, not re-parsed guesses.
         supplied = list(agent.last_turn_sources)
-        cleaned_text, cited = parse_citation_markers(raw_text, supplied)
-        unverified = bool(
-            supplied
-            and not cited
-            and not is_refusal_or_clarification(cleaned_text)
-        )
+        cleaned_text, cited, unverified, unsupported = agent.record_cited_sources(raw_text)
         source_dicts = [s.to_client_dict() for s in cited]
         if supplied or unverified:
             data_payload = json.dumps(
@@ -166,6 +164,7 @@ async def entrypoint(ctx: JobContext) -> None:
                     "turn_seq": turn_seq,
                     "sources": source_dicts,
                     "unverified": unverified,
+                    "unsupported_numbers": unsupported,
                 }
             ).encode("utf-8")
             if ctx.room.isconnected():
@@ -264,11 +263,8 @@ async def entrypoint(ctx: JobContext) -> None:
             )
         else:
             supplied = list(agent.last_turn_sources)
-            cleaned_text, cited = parse_citation_markers(raw_for_citations, supplied)
-            unverified = bool(
-                supplied
-                and not cited
-                and not is_refusal_or_clarification(cleaned_text)
+            cleaned_text, cited, unverified, unsupported = agent.record_cited_sources(
+                raw_for_citations
             )
             source_dicts = [s.to_client_dict() for s in cited]
         sources_sent_for_turn = False
@@ -298,6 +294,7 @@ async def entrypoint(ctx: JobContext) -> None:
                     "citations": {
                         "sources": source_dicts,
                         "unverified": unverified,
+                        "unsupported_numbers": unsupported,
                     },
                     "latency": turn_latency or None,
                     "interrupted": interrupted,

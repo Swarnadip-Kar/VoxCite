@@ -9,6 +9,7 @@ from chunker import (
     ExtractedPage,
     chunk_pages,
     detect_doc_format,
+    extract_course_catalogue,
     extract_html_pages,
     format_table_markdown,
 )
@@ -273,6 +274,31 @@ def test_continuation_pages_inherit_the_last_course_heading() -> None:
     chunks = chunk_pages("Courses of Study", pages)
     cont = [c for c in chunks if c.page == 93]
     assert cont and cont[0].heading == "CSL606 Advance Data Structure and Algorithms, 3 Credits (3-0-0) (continued)"
+
+
+def test_extract_course_catalogue_parses_headers_only() -> None:
+    rows = extract_course_catalogue([
+        ExtractedPage(page=83, heading="4.5 Credits (2-1-3)", text=_P83),
+        ExtractedPage(page=92, heading=None, text=_P92),
+        ExtractedPage(page=170, heading=None, text=_P170),
+    ])
+    by_code = {r.code: r for r in rows}
+    assert by_code["CSL202"].title == "Data Structures"
+    assert by_code["CSL202"].credits == 4.0 and by_code["CSL202"].ltp == "2-1-2"
+    assert by_code["CSL202"].page == 83
+    assert by_code["CSL100"].credits == 4.5
+    assert by_code["CSL606"].title == "Advance Data Structure and Algorithms"
+    assert by_code["MAL504"].credits == 4.0
+    # Prose mentions ("Prerequisite(s): CSL100", "Overlap with: CSL202 (10%)")
+    # never become rows: CSL202 appears once, only from its real header.
+    assert [r.code for r in rows].count("CSL202") == 1
+
+
+def test_extract_course_catalogue_skips_table_pages() -> None:
+    rows = extract_course_catalogue([
+        ExtractedPage(page=21, heading=None, has_table=True, text=_P83),
+    ])
+    assert rows == []
 
 
 def test_non_course_pages_are_untouched() -> None:

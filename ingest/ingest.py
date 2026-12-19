@@ -22,8 +22,10 @@ import yaml
 
 from chunker import (
     ChunkRecord,
+    CourseRecord,
     chunk_pages,
     detect_doc_format,
+    extract_course_catalogue,
     extract_html_pages,
     extract_pdf_pages,
 )
@@ -39,6 +41,7 @@ class DocReport:
     status: str
     pages: int = 0
     chunks: int = 0
+    courses: int = 0
     table_pages: list[int] | None = None
     ocr_pages: list[int] | None = None
     error: str | None = None
@@ -161,6 +164,11 @@ def ingest_manifest(
                 else:
                     chunks = chunk_pages(title, pages)
 
+                # Structured course catalogue: curriculum document only.
+                courses: list[CourseRecord] = (
+                    extract_course_catalogue(pages) if doc_type == "curriculum" else []
+                )
+
                 if conn is not None:
                     vectors = embed_texts([c.content for c in chunks]) if chunks else []
                     # Neon suspends idle compute (~5 min) and drops the
@@ -215,6 +223,31 @@ def ingest_manifest(
                             "delete from chunks where document_id = %s",
                             (active_doc_id,),
                         )
+                        # Catalogue rows are replaced atomically with chunks.
+                        # `courses` exists only after migration 012; if it is
+                        # missing the whole ingest transaction rolls back, so
+                        # apply migrations before re-ingesting (see report).
+                        cur.execute(
+                            "delete from courses where document_id = %s",
+                            (active_doc_id,),
+                        )
+                        for course in courses:
+                            cur.execute(
+                                """
+                                insert into courses (id, document_id, code, title, credits, ltp, page)
+                                values (%s, %s, %s, %s, %s, %s, %s)
+                                on conflict (document_id, code, page) do nothing
+                                """,
+                                (
+                                    str(uuid.uuid4()),
+                                    active_doc_id,
+                                    course.code,
+                                    course.title,
+                                    course.credits,
+                                    course.ltp,
+                                    course.page,
+                                ),
+                            )
 
                         for chunk, vec in zip(chunks, vectors, strict=True):
                             cur.execute(
@@ -240,6 +273,7 @@ def ingest_manifest(
                         status="dry-run" if dry_run else "ingested",
                         pages=len(pages),
                         chunks=len(chunks),
+                        courses=len(courses),
                         table_pages=table_pages,
                         ocr_pages=ocr_pages,
                     )
@@ -283,6 +317,7 @@ def print_report(reports: list[DocReport]) -> None:
             failures += 1
         print(
             f"- {rep.title} [{rep.status}]: pages={rep.pages}, chunks={rep.chunks}, "
+            f"courses={rep.courses}, "
             f"table_pages={rep.table_pages or []}, ocr_flagged={rep.ocr_pages or []}"
         )
         if rep.error:
