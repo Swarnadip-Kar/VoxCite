@@ -459,3 +459,63 @@ questions:
     expected_page: 27
     expected_facts: ["9", "nine"]
     fact_mode: "any"
+
+  # --- Courses of Study coverage (added 19 Dec 2026) ---
+  # The original 57-question set contained ZERO Courses of Study questions,
+  # which is why the CSL202-vs-CSL606 wrong-near-match shipped undetected.
+  # Facts below verified against the structured course catalogue (388 rows).
+  - id: q63
+    category: factual
+    question: "How many credits does CSL100 carry?"
+    expected_doc: "Courses of Study"
+    expected_page: 83
+    expected_facts: ["csl100", "4.5"]
+
+  - id: q64
+    category: factual
+    question: "What is the L-T-P breakup of CSL202 Data Structures?"
+    expected_doc: "Courses of Study"
+    expected_page: 83
+    expected_facts: ["2-1-2"]
+
+  - id: q65
+    category: factual
+    question: "How many credits is the Database Management Systems course?"
+    expected_doc: "Courses of Study"
+    expected_page: 170
+    expected_facts: ["mal505", "4"]
+
+  - id: q66
+    category: factual
+    question: "How many credits is the Data Analytics and Visualization Lab DSP252?"
+    expected_doc: "Courses of Study"
+    expected_page: 96
+    expected_facts: ["dsp252", "1"]
+
+  - id: q67
+    category: factual
+    question: "Does LAN102 Speaking and Writing Skills carry any credits?"
+    expected_doc: "Courses of Study"
+    expected_page: 136
+    expected_facts: ["lan102", "0"]
+
+  - id: q68
+    category: factual
+    question: "What is the prerequisite for CSL202 Data Structures?"
+    expected_doc: "Courses of Study"
+    expected_page: 83
+    expected_facts: ["csl100"]
+
+  - id: q69
+    category: factual
+    question: "how many credit points does csl202 carry?"
+    expected_doc: "Courses of Study"
+    expected_page: 83
+    expected_facts: ["csl202", "4"]
+
+  - id: q70
+    category: factual
+    question: "What is the L-T-P of CSL251 Computer Organization and Architecture?"
+    expected_doc: "Courses of Study"
+    expected_page: 83
+    expected_facts: ["3-0-2"]

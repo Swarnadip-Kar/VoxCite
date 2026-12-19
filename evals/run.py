@@ -73,11 +73,19 @@ def main() -> int:
         help="Throttle between requests to stay within free-tier RPM limits",
     )
     parser.add_argument("--limit", type=int, default=0, help="Optional subset limit")
+    parser.add_argument(
+        "--ids",
+        default="",
+        help="Optional comma-separated question ids to run (e.g. q58,q63,q68)",
+    )
     parser.add_argument("--json-out", type=Path, default=None, help="Optional JSON report path")
     args = parser.parse_args()
 
     data = yaml.safe_load(args.golden.read_text(encoding="utf-8")) or {}
     questions = data.get("questions", [])
+    if args.ids.strip():
+        wanted = {i.strip() for i in args.ids.split(",") if i.strip()}
+        questions = [q for q in questions if q.get("id") in wanted]
     if args.limit > 0:
         questions = questions[: args.limit]
     endpoint = f"{args.base_url.rstrip('/')}/api/chat"
@@ -112,7 +120,18 @@ def main() -> int:
 
         answer, sources, elapsed_ms = parse_sse_chat(endpoint, question)
         latencies.append(elapsed_ms)
-        lower_ans = answer.lower()
+        # Normalise Unicode hyphens/dashes: the LLM writes L-T-P as "2‑1‑2"
+        # (U+2011), which must not fail an ASCII "2-1-2" fact check.
+        lower_ans = (
+            answer.lower()
+            .replace("\u2010", "-")
+            .replace("\u2011", "-")
+            .replace("\u2012", "-")
+            .replace("\u2013", "-")
+            .replace("\u2014", "-")
+            .replace("\u2015", "-")
+            .replace("\u2212", "-")
+        )
 
         for src in sources:
             url = str(src.get("url") or "")
