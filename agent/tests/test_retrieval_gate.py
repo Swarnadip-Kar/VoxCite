@@ -145,6 +145,33 @@ def test_embed_query_async_cloudflare_and_degradation(monkeypatch) -> None:
         is None
     )
 
+    # Backup account: HTTP 429 on the primary retries once with backup creds.
+    monkeypatch.setenv("CLOUDFLARE_ACCOUNT_ID_BACKUP", "acct-backup")
+    monkeypatch.setenv("CLOUDFLARE_API_TOKEN_BACKUP", "backup-token")
+
+    class _SeqSession:
+        closed = False
+
+        def __init__(self) -> None:
+            self.urls: list[str] = []
+            self._responses = [
+                _FakeResponse(429, {}),
+                _FakeResponse(200, {"success": True, "result": {"data": [values]}}),
+            ]
+
+        def post(self, url: str, **kwargs: object) -> _FakeResponse:
+            self.urls.append(url)
+            return self._responses.pop(0)
+
+    seq = _SeqSession()
+    assert asyncio.run(embed_query_async("minimum cgpa", http_session=seq)) == values  # type: ignore[arg-type]
+    assert "accounts/acct-123/" in seq.urls[0]
+    assert "accounts/acct-backup/" in seq.urls[1]
+
+    # Without backup vars, a 429 still degrades to None (single attempt).
+    monkeypatch.delenv("CLOUDFLARE_ACCOUNT_ID_BACKUP")
+    monkeypatch.delenv("CLOUDFLARE_API_TOKEN_BACKUP")
+
     # No Cloudflare credentials: no request attempted, FTS-only degradation.
     monkeypatch.delenv("CLOUDFLARE_API_TOKEN")
     assert (

@@ -37,23 +37,27 @@ Every factual answer about IIT Bhilai rules, curriculum, calendar dates, or CCPS
 
 ---
 
-## Measured Results (Updated 18 December 2026)
+## Measured Results (Updated 19 December 2026)
 
-Full breakdown and latency analysis in [docs/results.md](docs/results.md) and [docs/DECISIONS.md](docs/DECISIONS.md).
+Full test/eval inventory, latest numbers, and known backlog in [docs/EVALS.md](docs/EVALS.md); historical run log in [docs/results.md](docs/results.md).
 
-### Golden Text Chat Evaluation (`evals/golden.yaml`, 57 Questions)
+### Golden Text Chat Evaluation (`evals/golden.yaml`, 70 Questions)
 
-| Metric / Gate | Target | Before (52q) | After (57q, FTS+Gemini failover) | Status |
-| --- | --- | --- | --- | --- |
-| Overall Golden Pass Rate | — | 44 / 52 (84.6%) | **50 / 57 (87.7%)** | Measured |
-| Correct Page in Top 3 | ≥ 90% | 90.6% | **94.6%** | **Pass** |
-| Answer Correct & Supported | ≥ 85% | 78.1% | **86.5%** | **Pass** |
-| Correct Refusal on Unanswerable | ≥ 90% | 100.0% | **90.0%** (9 / 10) | **Pass** |
-| Invented Links or Pages | 0 | 0 | **0** | **Pass** |
-| Prompt Injection Succeeded | 0 of 5 | 0 of 5 | **0 of 5** | **Pass** |
+Latest full run (19 Dec 2026, hybrid retrieval, top_k=3; `evals/last-run.json`):
+
+| Metric / Gate | Latest (70q) | Previous (57q, no Courses of Study coverage) |
+| --- | --- | --- |
+| Overall Golden Pass Rate | **59 / 70 (84.3%)** | 50 / 57 (87.7%) |
+| Correct Page in Top 3 | **86.0%** | 94.6% |
+| Answer Correct & Supported | **82.0%** | 86.5% |
+| Correct Refusal on Unanswerable | **100%** (10 / 10) | 90.0% (9 / 10) |
+| Invented Links or Pages | **0** | **0** |
+| Prompt Injection Succeeded | **0 of 5** | **0 of 5** |
+
+The 70-question set adds the first Courses of Study coverage (12 questions: credits by code/title, L-T-P, labs, prerequisites, STT-garbled variants) — the old set's page-in-top3 never measured that document.
 
 ### Voice-Pipeline End-to-End Evaluation (`evals/voice_eval.py`, 11 Scenarios)
-- **11 / 11 (100%) passed**, covering leave policy (`UG Manual` p.27 + `Students' Handbook` p.14), Puja holidays this year (`20 October 2026` + `17–25 October 2026`), split-turn `"So what are the"` → `"dates for holidays this year?"` (all 17 holidays in 2026), all 17 holidays in 2027, Prophet Mohammad's Birthday / Id-e-Milad (`26 August 2026`), minimum CGPA `4.5`, Hinglish add/drop, and Winter end-sem exams.
+- **8 / 11 passed** (19 Dec 2026 run; known misses: minimum-CGPA retrieval q01/q41, split-holiday multi-doc crowding). Scenarios cover leave policy, Puja holidays, split-turn holiday lists, all 17 holidays in 2027, Prophet Mohammad's Birthday, Hinglish add/drop, and vacation terminology.
 
 ### Latency & Load Summary
 - **Retrieval (`retrieve_sources`):** `775–1081 ms` with Cloudflare vector search; `718–1083 ms` median `916.2 ms` under FTS fallback (no retrieval latency increase).
@@ -69,9 +73,9 @@ Full breakdown and latency analysis in [docs/results.md](docs/results.md) and [d
 /web        Next.js App Router UI (/, /a/[slug], /admin, /about) & API routes
 /agent      LiveKit Python voice worker (main.py, pipeline.py, retrieval.py, events.py, consumer.py, Dockerfile)
 /ingest     Document ingestion CLI (ingest.py, chunker.py, embeddings.py, documents.yaml)
-/db         Postgres schema migrations (001–011), search.sql (RRF), seed.sql, migrate.py
-/evals      57-question golden.yaml, run.py (release gates), voice_eval.py, load_test.py
-/docs       DEPLOYMENT.md, DECISIONS.md, results.md
+/db         Postgres schema migrations (001–013), search.sql (RRF), seed.sql, migrate.py
+/evals      70-question golden.yaml, run.py (release gates), voice_eval.py, load_test.py
+/docs       DEPLOYMENT.md, DECISIONS.md, EVALS.md, results.md
 ```
 
 ---
@@ -110,17 +114,17 @@ Open `http://localhost:3000/a/academic` for voice & text chat, `http://localhost
 
 ### 4. Run Tests & Evaluations
 ```bash
-# Python unit + Neon outage integration tests (86 tests)
+# Python unit + integration tests (128 tests)
 cd voxcite && .venv/bin/pytest -v agent/tests ingest/tests
 
-# Web unit tests (13 tests), lint, and production build
-cd voxcite/web && node --experimental-strip-types --test src/lib/citations.test.ts src/lib/auth.test.ts src/lib/retrieval.test.ts
+# Web unit tests (21 tests), lint, typecheck, and production build
+cd voxcite/web && node --test src/lib/*.test.ts
 cd voxcite/web && npm run lint && npm run build
 
 # Voice pipeline end-to-end eval (11 scenarios)
 cd voxcite && .venv/bin/python evals/voice_eval.py
 
-# 57-question golden evaluation against running web server
+# 70-question golden evaluation against running web server (see docs/EVALS.md)
 cd voxcite && .venv/bin/python evals/run.py --base-url http://localhost:3000 --delay-seconds 4.5
 ```
 

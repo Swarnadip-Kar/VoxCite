@@ -430,6 +430,10 @@ async def embed_query_async(
 ) -> list[float] | None:
     # api_key kept for call-site compatibility; when passed it is the
     # Cloudflare API token, otherwise CLOUDFLARE_API_TOKEN env is used.
+    # Optional backup account (CLOUDFLARE_ACCOUNT_ID_BACKUP /
+    # CLOUDFLARE_API_TOKEN_BACKUP) is tried once when the primary returns
+    # HTTP 429 (daily neuron quota exhausted); same model/pooling, so the
+    # vector space is unchanged. No backup vars -> primary-only behavior.
     if not query_text.strip():
         return None
     account_id = os.getenv("CLOUDFLARE_ACCOUNT_ID", "").strip()
@@ -437,44 +441,53 @@ async def embed_query_async(
     if not account_id or not token:
         return None
 
-    resolved_model = _resolve_embedding_model(model)
-    url = (
-        f"https://api.cloudflare.com/client/v4/accounts/{account_id}"
-        f"/ai/run/{resolved_model}"
-    )
-    headers = {"Authorization": f"Bearer {token}"}
-    payload: dict[str, Any] = {"text": [query_text], "pooling": EMBEDDING_POOLING}
+    credentials: list[tuple[str, str]] = [(account_id, token)]
+    backup_account = os.getenv("CLOUDFLARE_ACCOUNT_ID_BACKUP", "").strip()
+    backup_token = os.getenv("CLOUDFLARE_API_TOKEN_BACKUP", "").strip()
+    if backup_account and backup_token and backup_account != account_id:
+        credentials.append((backup_account, backup_token))
 
+    resolved_model = _resolve_embedding_model(model)
+    payload: dict[str, Any] = {"text": [query_text], "pooling": EMBEDDING_POOLING}
     session = (
         http_session
         if http_session is not None and not http_session.closed
         else _get_embed_session()
     )
-    try:
-        async with session.post(
-            url,
-            json=payload,
-            headers=headers or None,
-            timeout=aiohttp.ClientTimeout(total=timeout_s),
-        ) as resp:
-            if resp.status != 200:
-                logger.warning(
-                    "Cloudflare query embedding failed with HTTP %s", resp.status
-                )
+    for cred_idx, (acct, tok) in enumerate(credentials):
+        url = f"https://api.cloudflare.com/client/v4/accounts/{acct}/ai/run/{resolved_model}"
+        headers = {"Authorization": f"Bearer {tok}"}
+        try:
+            async with session.post(
+                url,
+                json=payload,
+                headers=headers or None,
+                timeout=aiohttp.ClientTimeout(total=timeout_s),
+            ) as resp:
+                if resp.status == 429 and cred_idx + 1 < len(credentials):
+                    logger.warning(
+                        "Cloudflare query embedding HTTP 429 (quota); trying backup account"
+                    )
+                    continue
+                if resp.status != 200:
+                    logger.warning(
+                        "Cloudflare query embedding failed with HTTP %s", resp.status
+                    )
+                    return None
+                data = await resp.json()
+                if data.get("success") is False:
+                    logger.warning("Cloudflare query embedding returned success=false")
+                    return None
+                rows = (data.get("result") or {}).get("data")
+                values = rows[0] if isinstance(rows, list) and rows else None
+                if isinstance(values, list) and len(values) == dim:
+                    return [float(v) for v in values]
+                logger.warning("Cloudflare query embedding returned malformed values")
                 return None
-            data = await resp.json()
-            if data.get("success") is False:
-                logger.warning("Cloudflare query embedding returned success=false")
-                return None
-            rows = (data.get("result") or {}).get("data")
-            values = rows[0] if isinstance(rows, list) and rows else None
-            if isinstance(values, list) and len(values) == dim:
-                return [float(v) for v in values]
-            logger.warning("Cloudflare query embedding returned malformed values")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Cloudflare query embedding failed, falling back to FTS: %s", exc)
             return None
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Cloudflare query embedding failed, falling back to FTS: %s", exc)
-        return None
+    return None
     # Shared/caller sessions are intentionally never closed here.
 
 

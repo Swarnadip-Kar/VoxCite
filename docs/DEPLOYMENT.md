@@ -111,6 +111,8 @@ cp ../.env ~/voxcite-agent-secrets.env
 #   LLM_PRIMARY=openai/gpt-oss-20b, LLM_FALLBACK=openai/gpt-oss-120b,
 #   LLM_GEMINI_FALLBACK=gemini-flash-lite-latest, LLM_REASONING_EFFORT=low,
 #   DATABASE_URL (DIRECT Neon URL), UPSTASH_REDIS_REST_URL, UPSTASH_REDIS_REST_TOKEN
+#   Optional: CLOUDFLARE_ACCOUNT_ID_BACKUP / CLOUDFLARE_API_TOKEN_BACKUP
+#   (query-embedding fallback account, tried once on primary HTTP 429)
 ```
 
 2. Create and deploy the agent in `ap-south` (Mumbai):
@@ -171,7 +173,7 @@ lk agent logs
 5. Add **Environment Variables** (Production & Preview) matching `web/.env.example`:
    - `LIVEKIT_URL`, `NEXT_PUBLIC_LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`, `LIVEKIT_AGENT_NAME=campus-agent`
    - `GROQ_API_KEY`, `GOOGLE_API_KEY`, `LLM_PRIMARY=openai/gpt-oss-20b`, `LLM_FALLBACK=openai/gpt-oss-120b`, `LLM_GEMINI_FALLBACK=gemini-flash-lite-latest`, `LLM_REASONING_EFFORT=low`
-   - `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, `EMBEDDING_MODEL=@cf/baai/bge-base-en-v1.5`, `EMBEDDING_DIM=768`, `RETRIEVAL_TOP_K=3`, `RETRIEVAL_CANDIDATE_K=20`, `MIN_COSINE_SIMILARITY=0.62`, `MIN_FTS_RANK_FALLBACK=0.008`
+   - `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, optional `CLOUDFLARE_ACCOUNT_ID_BACKUP`/`CLOUDFLARE_API_TOKEN_BACKUP` (fallback on primary HTTP 429), `EMBEDDING_MODEL=@cf/baai/bge-base-en-v1.5`, `EMBEDDING_DIM=768`, `RETRIEVAL_TOP_K=3`, `RETRIEVAL_CANDIDATE_K=20`, `MIN_COSINE_SIMILARITY=0.62`, `MIN_FTS_RANK_FALLBACK=0.008`
    - `DATABASE_URL` (**POOLED** Neon connection string containing `-pooler`)
    - `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`
    - `MAX_VOICE_SESSIONS=4`
@@ -229,7 +231,7 @@ cd voxcite && .venv/bin/python evals/run.py --base-url http://localhost:3000 --d
 ## 9. Troubleshooting Free-Tier Limits
 
 - **Cloudflare HTTP 429 (`used up your daily free allocation of 10,000 neurons`):**
-  - Resets daily at `00:00 UTC`. During exhaustion, `embed_query_async` / `embedQuery` automatically returns `None` and both `/agent` and `/web` degrade gracefully to Postgres FTS search. Avoid unnecessary full `--force` re-ingests when only one document changed; use `--only "<Title>"`.
+  - Resets daily at `00:00 UTC`. During exhaustion, `embed_query_async` / `embedQuery` automatically returns `None` and both `/agent` and `/web` degrade gracefully to Postgres FTS search. Avoid unnecessary full `--force` re-ingests when only one document changed; use `--only "<Title>"`. Ingest can bypass the quota entirely with `EMBEDDING_BACKEND=local` (§4, parity-verified cosine 1.00000 vs Cloudflare), and runtime queries can fall back to a backup account via `CLOUDFLARE_ACCOUNT_ID_BACKUP`/`CLOUDFLARE_API_TOKEN_BACKUP` (retried once on 429). Evals run during exhaustion measure FTS-only mode — label them as such (see docs/EVALS.md §7).
 - **Groq HTTP 429 (100 RPD / TPM cap):**
   - Both `/agent` (`FallbackAdapter`) and `/web` (`streamGroqAnswer`) automatically fail over `openai/gpt-oss-20b` → `openai/gpt-oss-120b` → `gemini-flash-lite-latest`. Note that the Gemini fallback in `/web` uses `generateContent` (non-streaming), which increases perceived TTFT during failover.
 - **Neon cold start (~5 min idle suspend):**

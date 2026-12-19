@@ -175,3 +175,41 @@ test("embedQuery uses Cloudflare bge and degrades to null on failures", async ()
     restoreEnv();
   }
 });
+
+test("embedQuery retries backup account on primary HTTP 429", async () => {
+  const originalFetch = globalThis.fetch;
+  const envKeys = [
+    "CLOUDFLARE_ACCOUNT_ID",
+    "CLOUDFLARE_API_TOKEN",
+    "CLOUDFLARE_ACCOUNT_ID_BACKUP",
+    "CLOUDFLARE_API_TOKEN_BACKUP",
+    "EMBEDDING_DIM",
+  ] as const;
+  const saved = new Map(envKeys.map((k) => [k, process.env[k]]));
+  const seenUrls: string[] = [];
+  try {
+    process.env.CLOUDFLARE_ACCOUNT_ID = "acct-primary";
+    process.env.CLOUDFLARE_API_TOKEN = "primary-token";
+    process.env.CLOUDFLARE_ACCOUNT_ID_BACKUP = "acct-backup";
+    process.env.CLOUDFLARE_API_TOKEN_BACKUP = "backup-token";
+    delete process.env.EMBEDDING_DIM;
+    const values = Array.from({ length: 768 }, () => 0.01);
+    let call = 0;
+    globalThis.fetch = (async (url: string | URL) => {
+      seenUrls.push(String(url));
+      call += 1;
+      if (call === 1) return new Response("quota", { status: 429 });
+      return Response.json({ success: true, result: { data: [values] } });
+    }) as typeof fetch;
+    assert.deepEqual(await embedQuery("minimum cgpa"), values);
+    assert.match(seenUrls[0], /accounts\/acct-primary\//);
+    assert.match(seenUrls[1], /accounts\/acct-backup\//);
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const k of envKeys) {
+      const v = saved.get(k);
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+});
