@@ -333,6 +333,49 @@ def test_extract_course_catalogue_skips_table_pages() -> None:
     assert rows == []
 
 
+def _bge_tokenizer():
+    import pytest
+
+    tokenizers = pytest.importorskip("tokenizers")
+    return tokenizers.Tokenizer.from_pretrained("BAAI/bge-base-en-v1.5")
+
+
+def test_chunks_respect_bge_token_cap_on_number_dense_text() -> None:
+    # Dates/numbers are 1 whitespace word but many WordPiece tokens; the old
+    # word budget silently exceeded the 512 embedding limit on such text.
+    tok = _bge_tokenizer()
+    dense = " ".join(["17/10/2026", "26/08/2026", "123456", "3.14159"] * 200)
+    chunks = chunk_pages("Calendar", [ExtractedPage(page=1, heading="Events", text=dense)])
+    assert len(chunks) > 1
+    for chunk in chunks:
+        assert len(tok.encode(chunk.content).ids) <= 510
+
+
+def test_dot_leader_run_is_split_not_truncated() -> None:
+    tok = _bge_tokenizer()
+    text = "Contents Introduction " + "." * 900 + " Scope of rules and definitions follows here."
+    chunks = chunk_pages("Handbook", [ExtractedPage(page=2, heading="HANDBOOK", text=text)])
+    assert len(chunks) > 1
+    for chunk in chunks:
+        assert len(tok.encode(chunk.content).ids) <= 510
+
+
+def test_table_header_repeated_on_continuation_slices() -> None:
+    rows = "\n".join(f"| CSL{i} | {i % 5} |" for i in range(100, 160))
+    text = "| Code | Credits |\n| --- | --- |\n" + rows
+    chunks = chunk_pages(
+        "Courses of Study",
+        [ExtractedPage(page=21, heading="Programme Table", text=text)],
+        max_tokens=120,
+        overlap_tokens=20,
+    )
+    assert len(chunks) > 1
+    for chunk in chunks[1:]:
+        # Every continuation slice carries the column headers before its rows.
+        body = chunk.content.split("\n", 1)[1] if "\n" in chunk.content else chunk.content
+        assert body.startswith("| Code | Credits |"), body[:80]
+
+
 def test_non_course_pages_are_untouched() -> None:
     text = "2.5.2 Vacation\nThe Institute has inter-semester break.\n2.5.3 Absence\nLeave needs permission."
     chunks = chunk_pages("UG Manual", [ExtractedPage(page=12, heading=None, text=text)])

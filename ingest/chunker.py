@@ -628,6 +628,88 @@ def extract_course_catalogue(pages: list[ExtractedPage]) -> list[CourseRecord]:
     return records
 
 
+# --- BGE-true token budgeting ---------------------------------------------------------
+# bge-base-en-v1.5 truncates inputs at 512 WordPiece tokens, but whitespace
+# "words" undercount badly on number/punctuation-dense text (a dot-leader run
+# is 1 word and ~100 tokens). Live audit 19 Dec 2026: 61/772 chunks exceeded
+# 510 true tokens (max 3,237) under the old word budget. Slicing now meters
+# units with BGE's own tokenizer; chunk_pages' max_tokens is a true-token cap
+# (350 default, 200 for regulation/handbook — inside the recommended
+# 256-400 band, safely under the 512 wall including the [title | heading]
+# prefix). If `tokenizers` is unavailable, metering falls back to word counts
+# (old behavior) with a one-time warning.
+_BGE_TOKENIZER = None
+_BGE_TOKENIZER_TRIED = False
+
+
+def _get_bge_tokenizer():  # noqa: ANN202 - tokenizers type is lazy
+    global _BGE_TOKENIZER, _BGE_TOKENIZER_TRIED
+    if not _BGE_TOKENIZER_TRIED:
+        _BGE_TOKENIZER_TRIED = True
+        try:
+            from tokenizers import Tokenizer
+
+            _BGE_TOKENIZER = Tokenizer.from_pretrained("BAAI/bge-base-en-v1.5")
+        except Exception as exc:  # noqa: BLE001
+            import warnings
+
+            warnings.warn(
+                f"BGE tokenizer unavailable ({exc}); chunk budgeting falls back "
+                "to whitespace word counts and may exceed the 512-token limit.",
+                stacklevel=2,
+            )
+            _BGE_TOKENIZER = None
+    return _BGE_TOKENIZER
+
+
+def _wp_counts(words: list[str]) -> list[int]:
+    """True BGE token count per word (no special tokens), or 1/word fallback."""
+    tokenizer = _get_bge_tokenizer()
+    if tokenizer is None:
+        return [1] * len(words)
+    return [len(enc.ids) for enc in tokenizer.encode_batch(words, add_special_tokens=False)]
+
+
+def _token_units(text: str) -> list[tuple[str, int]]:
+    """(word, bge_token_count) units; oversize words split so no unit can
+    single-handedly blow the budget (dot-leader runs etc.)."""
+    words = estimate_tokens(text)
+    counts = _wp_counts(words)
+    units: list[tuple[str, int]] = []
+    for word, count in zip(words, counts, strict=True):
+        if count > 100 and len(word) > 50:
+            pieces = [word[i : i + 50] for i in range(0, len(word), 50)]
+            units.extend(zip(pieces, _wp_counts(pieces), strict=True))
+        else:
+            units.append((word, count))
+    return units
+
+
+def _table_header_units(text: str) -> tuple[list[tuple[str, int]], tuple[int, int] | None]:
+    """(header units, (start_unit, end_unit_exclusive) of the first table block).
+
+    Unit indices are computed on the same token-unit sequence _chunk_segment
+    slices, so continuation slices know whether they begin inside a table.
+    """
+    lines = text.splitlines()
+    block_start_line = next(
+        (i for i, line in enumerate(lines) if line.lstrip().startswith("|")), None
+    )
+    if block_start_line is None:
+        return [], None
+    block_end_line = block_start_line
+    while block_end_line < len(lines) and lines[block_end_line].lstrip().startswith("|"):
+        block_end_line += 1
+    header_lines = lines[block_start_line : block_start_line + 2]
+    if len(header_lines) < 2 or "---" not in header_lines[1]:
+        header_lines = lines[block_start_line : block_start_line + 1]
+    start_unit = len(_token_units("\n".join(lines[:block_start_line])))
+    end_unit = start_unit + len(
+        _token_units("\n".join(lines[block_start_line:block_end_line]))
+    )
+    return _token_units("\n".join(header_lines)), (start_unit, end_unit)
+
+
 def _chunk_segment(
     title: str,
     page: int | None,
@@ -637,25 +719,55 @@ def _chunk_segment(
     overlap_tokens: int,
 ) -> list[ChunkRecord]:
     prefix = f"[{title} | {heading}]" if heading else f"[{title}]"
-    prefix_tokens = estimate_tokens(prefix)
-    budget = max(80, max_tokens - len(prefix_tokens))
-    step = max(20, budget - overlap_tokens)
-    words = estimate_tokens(text)
+    tokenizer = _get_bge_tokenizer()
+    prefix_wp = (
+        len(tokenizer.encode(prefix).ids)
+        if tokenizer is not None
+        else len(estimate_tokens(prefix)) + 2
+    )
+    units = _token_units(text)
+    header_units, table_range = _table_header_units(text)
+    header_wp = sum(c for _, c in header_units)
+    header_words = [w for w, _ in header_units]
+
     out: list[ChunkRecord] = []
     start = 0
-    while start < len(words):
-        end = min(len(words), start + budget)
+    slice_idx = 0
+    while start < len(units):
+        # Continuation slices that begin inside a table get the header row
+        # repeated at the top so orphaned numbers keep their column meaning.
+        inject_header = bool(
+            slice_idx > 0
+            and table_range is not None
+            and table_range[0] < start < table_range[1]
+            and [w for w, _ in units[start : start + len(header_units)]] != header_words
+        )
+        budget = max(80, max_tokens - prefix_wp - (header_wp if inject_header else 0))
+        end = start
+        acc = 0
+        while end < len(units) and (end == start or acc + units[end][1] <= budget):
+            acc += units[end][1]
+            end += 1
+        body = (header_words if inject_header else []) + [w for w, _ in units[start:end]]
         out.append(
             ChunkRecord(
                 page=page,
                 heading=heading,
-                content=f"{prefix}\n{' '.join(words[start:end])}",
-                token_count=len(prefix_tokens) + (end - start),
+                content=f"{prefix}\n{' '.join(body)}",
+                token_count=prefix_wp + (header_wp if inject_header else 0) + acc,
             )
         )
-        if end >= len(words):
+        if end >= len(units):
             break
-        start += step
+        # Overlap: carry trailing units worth <= overlap_tokens into the next
+        # slice, guaranteeing forward progress.
+        nxt = end
+        overlap_acc = 0
+        while nxt > start and overlap_acc + units[nxt - 1][1] <= overlap_tokens:
+            overlap_acc += units[nxt - 1][1]
+            nxt -= 1
+        start = nxt if nxt > start else start + 1
+        slice_idx += 1
     return out
 
 
@@ -666,7 +778,7 @@ def chunk_pages(
     max_tokens: int = 350,
     overlap_tokens: int = 50,
 ) -> list[ChunkRecord]:
-    """Chunk extracted pages into ~350-token slices with 50-token overlap, never crossing a page."""
+    """Chunk pages into <=max_tokens true BGE-token slices (incl. prefix) with overlap, never crossing a page."""
     if overlap_tokens >= max_tokens:
         raise ValueError("overlap_tokens must be smaller than max_tokens")
 

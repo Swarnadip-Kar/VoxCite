@@ -35,7 +35,7 @@ Set up Python environment (from `voxcite/`):
 ```bash
 cd voxcite
 python3 -m venv .venv
-.venv/bin/pip install -r agent/requirements.txt truststore pyyaml beautifulsoup4 pdfplumber requests
+.venv/bin/pip install -r agent/requirements.txt truststore pyyaml beautifulsoup4 pdfplumber requests tokenizers
 # Optional symlink if using agent/.venv:
 # ln -s ../.venv agent/.venv
 ```
