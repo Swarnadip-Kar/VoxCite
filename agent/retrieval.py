@@ -338,6 +338,43 @@ def parse_citation_markers(
     return cleaned, cited
 
 
+_TITLE_MARKER_RE = re.compile(r"\[\s*([^\[\]\d]{2,60}?)\s*\]")
+
+
+def normalize_title_citation_markers(
+    text: str, supplied_sources: list[SourceItem]
+) -> str:
+    """Map title-shaped brackets like [UG Manual] back to their [S#] marker.
+
+    The model sometimes expands markers into document names (observed live
+    19 Dec 2026: "[UG Manual] IIT Bhilai awards medals…"), which the strict
+    [S#] parser drops — answer spoken, zero source cards. Only bracketed
+    text matching a supplied source title (case-insensitive, punctuation-
+    tolerant) is rewritten; everything else is untouched.
+    """
+    by_title: dict[str, str] = {}
+    for src in supplied_sources:
+        key = re.sub(r"[^a-z0-9 ]", "", src.title.lower()).strip()
+        if key:
+            by_title[key] = src.id
+
+    def _repl(match: re.Match[str]) -> str:
+        inner = match.group(1)
+        if re.search(r"\d", inner):
+            return match.group(0)
+        key = re.sub(r"[^a-z0-9 ]", "", inner.lower()).strip()
+        sid = by_title.get(key)
+        if sid is None and len(key) >= 4:
+            # "[Students' Handbook]" for source title "Students' Handbook
+            # (July 2023)": unique title-prefix match.
+            prefix_matches = [v for t, v in by_title.items() if t.startswith(key)]
+            if len(prefix_matches) == 1:
+                sid = prefix_matches[0]
+        return f"[{sid}]" if sid else match.group(0)
+
+    return _TITLE_MARKER_RE.sub(_repl, text)
+
+
 _CATALOGUE_CODE_RE = re.compile(r"\[.*?\|\s*([A-Z]{2,4}\d{3})\b")
 
 

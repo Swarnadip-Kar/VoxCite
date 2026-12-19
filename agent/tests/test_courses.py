@@ -224,6 +224,40 @@ def test_record_cited_sources_keeps_model_markers_and_augments() -> None:
     assert unverified is False
 
 
+def test_title_brackets_map_to_source_ids() -> None:
+    # Live failure 19 Dec 2026: "[UG Manual] awards medals…" — correct
+    # answer, zero valid markers, no source card. Title-brackets must map.
+    from retrieval import normalize_title_citation_markers
+
+    agent = CampusVoiceAgent(config=AgentConfig())
+    agent.last_turn_sources = [
+        SourceItem(id="S1", title="UG Manual", page=27, url="https://x/27", snippet="", content="Medals text."),
+        SourceItem(
+            id="S2",
+            title="Students' Handbook (July 2023)",
+            page=14,
+            url="https://x/14",
+            snippet="",
+            content="Gold medal text.",
+        ),
+    ]
+    reply = (
+        "[UG Manual] IIT Bhilai awards medals to outstanding students. "
+        "[Students' Handbook] The Director's Gold Medal goes to the best overall BTech student."
+    )
+    assert normalize_title_citation_markers(reply, agent.last_turn_sources) == (
+        "[S1] IIT Bhilai awards medals to outstanding students. "
+        "[S2] The Director's Gold Medal goes to the best overall BTech student."
+    )
+    _, cited, unverified, _ = agent.record_cited_sources(reply)
+    assert [s.id for s in cited] == ["S1", "S2"]
+    assert unverified is False
+    # Unrelated brackets and digit-bearing brackets stay untouched.
+    assert normalize_title_citation_markers("[Note] see [S1] and [page 3]", agent.last_turn_sources) == (
+        "[Note] see [S1] and [page 3]"
+    )
+
+
 @pytest.mark.asyncio
 async def test_source_question_uses_cited_not_retrieved(monkeypatch) -> None:
     async def fake_retrieve(query, **kwargs):  # noqa: ANN001
