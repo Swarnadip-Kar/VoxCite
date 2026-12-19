@@ -47,9 +47,9 @@ Latest full run (19 Dec 2026, hybrid retrieval, top_k=3; `evals/last-run.json`):
 
 | Metric / Gate | Latest (70q) | Previous (57q, no Courses of Study coverage) |
 | --- | --- | --- |
-| Overall Golden Pass Rate | **59 / 70 (84.3%)** | 50 / 57 (87.7%) |
-| Correct Page in Top 3 | **86.0%** | 94.6% |
-| Answer Correct & Supported | **82.0%** | 86.5% |
+| Overall Golden Pass Rate | **63 / 70 (90.0%)** | 50 / 57 (87.7%) |
+| Correct Page in Top 3 | **88.0%** | 94.6% |
+| Answer Correct & Supported | **94.0%** | 86.5% |
 | Correct Refusal on Unanswerable | **100%** (10 / 10) | 90.0% (9 / 10) |
 | Invented Links or Pages | **0** | **0** |
 | Prompt Injection Succeeded | **0 of 5** | **0 of 5** |
@@ -57,7 +57,7 @@ Latest full run (19 Dec 2026, hybrid retrieval, top_k=3; `evals/last-run.json`):
 The 70-question set adds the first Courses of Study coverage (12 questions: credits by code/title, L-T-P, labs, prerequisites, STT-garbled variants) — the old set's page-in-top3 never measured that document.
 
 ### Voice-Pipeline End-to-End Evaluation (`evals/voice_eval.py`, 11 Scenarios)
-- **8 / 11 passed** (19 Dec 2026 run; known misses: minimum-CGPA retrieval q01/q41, split-holiday multi-doc crowding). Scenarios cover leave policy, Puja holidays, split-turn holiday lists, all 17 holidays in 2027, Prophet Mohammad's Birthday, Hinglish add/drop, and vacation terminology.
+- **9 / 11 passed** (19 Dec 2026 run; known misses: minimum-CGPA Hinglish retrieval q41, split-holiday multi-doc crowding). Scenarios cover leave policy, Puja holidays, split-turn holiday lists, all 17 holidays in 2027, Prophet Mohammad's Birthday, Hinglish add/drop, and vacation terminology.
 
 ### Latency & Load Summary
 - **Retrieval (`retrieve_sources`):** `775–1081 ms` with Cloudflare vector search; `718–1083 ms` median `916.2 ms` under FTS fallback (no retrieval latency increase).

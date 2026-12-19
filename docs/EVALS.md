@@ -15,8 +15,8 @@ baseline.
 | Python unit/integration | `agent/tests/`, `ingest/tests/` | `.venv/bin/python -m pytest agent/tests ingest/tests -q` | **131 passed** |
 | Web unit (`node:test`) | `web/src/lib/*.test.ts` | `cd web && node --test src/lib/*.test.ts` | **21 passed** |
 | Typecheck + lint + build | `web/` | `npx tsc --noEmit && npm run lint && npm run build` | all clean |
-| Golden text eval (70q) | `evals/golden.yaml`, `evals/run.py` | see §3 | **59/70 passed** (`evals/last-run.json`) |
-| Voice-pipeline eval (11 scenarios) | `evals/voice_eval.py` | see §4 | **8/11 passed** |
+| Golden text eval (70q) | `evals/golden.yaml`, `evals/run.py` | see §3 | **63/70 passed** (`evals/last-run.json`) |
+| Voice-pipeline eval (11 scenarios) | `evals/voice_eval.py` | see §4 | **9/11 passed** |
 | Load test (mocked LLM, 20 concurrent) | `evals/load_test.py` | `.venv/bin/python evals/load_test.py` | 20/20 (18 Dec measurement) |
 | Offline chunk-token audit | ad-hoc script (§5) | tokenizer over live `chunks.content` | **max 450 tokens, 0/902 > 510** |
 | Offline recall@k audit | ad-hoc script (§5) | local embeddings + `search_chunks` | recall@3 85.5% → @5 90.9% (see §6) |
@@ -76,13 +76,15 @@ cd .. && .venv/bin/python evals/run.py --base-url http://localhost:3100 \
 ```
 
 **Latest full run (19 Dec 2026, local server, backup-account embeddings,
-top_k=3): 59/70 passed** — page-in-top3 **86.0%**, answer-supported
-**82.0%**, unanswerable refusal **100% (10/10)**, invented links **0**,
-injection **0/5**, chat p50 `1337.6 ms` / p95 `2326.3 ms`.
-Failures: q01, q03, q08, q16, q39, q41, q42, q45, q59, q60, q65 (single-run
-snapshot; LLM nondeterminism moves individual questions between runs —
-e.g. q59/q60/q65 passed in same-day subset runs). Full detail:
-`evals/last-run.json`.
+top_k=3, on the 450-token index with marker-first prompt): 63/70 passed** —
+page-in-top3 **88.0%**, answer-supported **94.0%**, unanswerable refusal
+**100% (10/10)**, invented links **0**, injection **0/5**, chat p50
+`1865.3 ms` / p95 `2643.3 ms`. Failures: q03, q10, q16, q17, q23, q41, q45
+(single-run snapshot; LLM nondeterminism moves individual questions between
+runs). Split by set: original 57 questions 50/57 passed (page-in-top3
+83.3%), new 13 questions **13/13**, Courses of Study **12/12** with
+page-in-top3 100%. Full detail: `evals/last-run.json`. (Previous same-day
+run at the 350-token cap, pre-marker-fix: 59/70, 86.0% / 82.0%.)
 
 Historical baseline (superseded, no CoS coverage): 50/57 passed, page-in-top3
 94.6%, answer-supported 86.5% — see [results.md](results.md). Do not compare
@@ -99,12 +101,11 @@ in-process against live Neon + Groq, including multi-turn split/transcript
 scenarios. Run with backup-account env overrides (shell env wins over
 `.env`, which the script loads with `override=False`).
 
-**Latest (19 Dec 2026): 8/11 passed.** Failures: `q01`/`q41` minimum-CGPA
-(sources miss UG Manual p.22 — same miss in offline recall@5), and
-`transcript_split_holidays` (answer lists only the Winter&Summer 2027
-calendar; the Monsoon 2026 holidays are crowded out at top_k=3). The 18 Dec
-run scored 11/11 on the previous index — the regression is in retrieval
-ranking after re-chunking, tracked as known backlog, not hidden.
+**Latest (19 Dec 2026, on the 450-token index): 9/11 passed.** Failures:
+`q41` minimum-CGPA (sources miss UG Manual p.22 — same miss in offline
+recall@5; q01 passed this run), and `transcript_split_holidays` (answer
+lists only the Winter&Summer 2027 calendar; the Monsoon 2026 holidays are
+crowded out at top_k=3). Both tracked as known backlog, not hidden.
 
 ## 5. Offline audits (no LLM, no Cloudflare quota)
 
@@ -182,8 +183,10 @@ answers are always cited.
 
 ## 9. Known backlog (documented, not hidden)
 
-- Retrieval misses at any top_k: q01/q41 (CGPA table chunks), q39, q45.
-- Answer-grounding misses despite correct page present: q03, q08, q16.
+- Retrieval miss: q41 minimum-CGPA Hinglish (UG Manual p.22 not retrieved;
+  q01 English passed in the final run).
+- Final-run failures (snapshot): q03, q10, q16, q17, q23, q45 — grounding/
+  formatting class; individual questions move between runs.
 - Voice: split-holiday scenario needs both calendar docs in top sources.
 - Reranker (bge-reranker-base on Cloudflare) not yet wired; see §6.
 - Programme-table pages (Courses of Study pp.21–60) remain scrambled from
